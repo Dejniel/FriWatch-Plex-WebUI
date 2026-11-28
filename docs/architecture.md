@@ -400,6 +400,10 @@ fragments using its own parser; copied video reads preceding fragments when seek
 Browsers without MSE negotiate HLS; Shaka chooses MSE or native playback.
 Identified source events prevent old attempts from affecting a new item/profile;
 each attempt releases its sessions and retains playback position and pause.
+Switching files maps relative progress using the previous playback duration and
+the destination part/rendition duration; track and quality changes within the same
+file keep exact seconds. Playback settings have one scrollable options region
+below a fixed navigation button, shared by video, audio and subtitles.
 Text subtitles load after video readiness. Embedded text uses the active video
 session's subtitle output, with the same parameters and `subtitles=auto`;
 external files use their PMS-provided stream keys.

@@ -27,11 +27,16 @@ import type { PlaybackQuality } from "./playbackQuality";
 import { subtitleFileFormat, waitForAttachedSubtitle } from "./subtitles";
 import type { SubtitleAttachment, SubtitleSearchResult } from "./subtitles";
 import { usePlaybackQueue } from "./usePlaybackQueue";
+import {
+  resumePositionForVersion,
+  type PlaybackPosition,
+} from "./playbackPosition";
 
 interface PlaybackMediaOptions {
   itemID?: string;
   playlistContext?: PlaylistPlaybackContext;
   getCurrentTime: () => number;
+  getDuration: () => number;
   onSourceChanging: () => void;
   requestResumeAt: (time: number) => void;
   setError: (error: string | false) => void;
@@ -240,12 +245,18 @@ export function usePlaybackMedia(options: PlaybackMediaOptions) {
       throw new DOMException("The active playback changed.", "AbortError");
   };
 
+  const capturePosition = (): PlaybackPosition => ({
+    seconds: callbacks.current.getCurrentTime(),
+    durationSeconds: callbacks.current.getDuration(),
+    version: activeVersion,
+  });
+
   const publishPlayback = (
     loaded: MediaMetadata,
     version: MediaVersion,
     nextQuality: PlaybackQuality,
     signal: AbortSignal,
-    resumeAt: number,
+    position: PlaybackPosition,
   ) => {
     assertCurrentPlayback(signal);
     if (loaded.ratingKey !== callbacks.current.itemID)
@@ -258,7 +269,9 @@ export function usePlaybackMedia(options: PlaybackMediaOptions) {
     if (!refreshedVersion || !["movie", "episode"].includes(loaded.type))
       throw new Error("No playable media is available.");
     callbacks.current.onSourceChanging();
-    callbacks.current.requestResumeAt(resumeAt);
+    callbacks.current.requestResumeAt(
+      resumePositionForVersion(position, refreshedVersion),
+    );
     setMetadata(loaded);
     setQuality(nextQuality);
     setActiveMediaIndex(refreshedVersion.mediaIndex);
@@ -277,7 +290,7 @@ export function usePlaybackMedia(options: PlaybackMediaOptions) {
     request.current?.abort();
     const controller = new AbortController();
     request.current = controller;
-    const resumeAt = callbacks.current.getCurrentTime();
+    const resumeAt = capturePosition();
 
     try {
       if (configure) await configure(controller.signal);
@@ -471,7 +484,7 @@ export function usePlaybackMedia(options: PlaybackMediaOptions) {
         attached.choice,
         quality,
         signal,
-        callbacks.current.getCurrentTime(),
+        capturePosition(),
       );
       persistTrackPreference(
         metadata,

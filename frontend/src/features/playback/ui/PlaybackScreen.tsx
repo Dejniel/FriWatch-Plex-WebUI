@@ -37,6 +37,7 @@ function PlaybackSession({
     itemID,
     playlistContext,
     getCurrentTime: playbackRuntime.getCurrentTime,
+    getDuration: playbackRuntime.getDuration,
     onSourceChanging: playbackRuntime.sourceChanging,
     requestResumeAt: playbackRuntime.requestResumeAt,
     setError: setShowError,

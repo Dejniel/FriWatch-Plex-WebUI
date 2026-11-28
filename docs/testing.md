@@ -147,7 +147,15 @@ Add `/data/PlaybackSamples` as a movie library. Samples cover MP4 (including a
 ten-minute file with metadata at the end), MKV with two
 audio tracks and SRT, AC3, styled ASS, VP9 (libvpx), and HEVC Main 10 (libx265).
 Check Original, lower bitrate, track changes while paused, subtitles, seeking,
-resume, trailers, and Watch Together. Every Plex source must negotiate HLS/DASH
+resume, trailers, and Watch Together.
+
+Test versions with different durations: switching through Video, Audio or Subtitles
+must retain relative progress and pause, while changes within one file keep exact
+seconds. Verify long settings lists with wheel, touch and keyboard on short/narrow
+viewports and enlarged text; the last option and navigation button must remain
+reachable.
+
+Every Plex source must negotiate HLS/DASH
 through `/decision`; preparation/start must use the same session and parameters.
 Original quality must still fetch segments, with no video request to
 `/library/parts/.../file`. Verify start before the complete media is downloaded

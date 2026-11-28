@@ -112,17 +112,23 @@ export function tuneSettingTab(
 ) {
   return (
     <Box
+      component="button"
+      type="button"
       sx={{
+        border: 0,
+        color: "inherit",
+        font: "inherit",
         display: "flex",
         alignItems: "center",
         justifyContent: "space-between",
         width: "100%",
-        height: 50,
+        minHeight: 50,
         px: 2,
         py: 1.5,
         userSelect: "none",
         cursor: "pointer",
         transition: "all 0.3s ease-in-out",
+        flexShrink: 0,
         backgroundColor: "#00000088",
         "&:hover": {
           transition: "all 0s ease-in-out",

@@ -32,6 +32,7 @@ let root: Root, itemID: string;
 let media: ReturnType<typeof usePlaybackMedia>;
 const callbacks = {
   getCurrentTime: vi.fn().mockReturnValue(41),
+  getDuration: vi.fn(),
   onSourceChanging: vi.fn(), requestResumeAt: vi.fn(), setError: vi.fn(),
 };
 function Harness() {
@@ -47,6 +48,7 @@ beforeEach(() => {
   itemID = "42";
   localStorage.setItem("quality", "12000");
   callbacks.getCurrentTime.mockReturnValue(41);
+  callbacks.getDuration.mockReturnValue(120);
   (getMediaMetadata as Mock).mockImplementation(async (id) => ({
     ratingKey: id, type: "movie",
     Media: [{ id: 44, bitrate: 6499, videoCodec: "h264", Part: [{ id: 20, key: "/library/parts/20/file" }] }],
@@ -346,4 +348,67 @@ it("cancels an upload after navigation and prevents late attachment or selection
   expect(signal.aborted).toBe(true);
   expect(putSubtitleStream).not.toHaveBeenCalled();
   expect(media.metadata?.ratingKey).toBe("43");
+});
+
+function multipleVersions(): MediaMetadata {
+  return {
+    ratingKey: "42", title: "Movie", type: "movie", duration: 999_000,
+    Media: [120_000, 60_000].map((duration, index) => ({
+      id: 44 + index, duration, bitrate: 6499, videoCodec: "h264", videoResolution: index ? "720" : "1080",
+      Part: [{ id: 20 + index, key: `/library/parts/${20 + index}/file`, duration, Stream: [
+        { id: 100 + index * 10, streamType: 2, codec: "aac", languageCode: "eng", selected: true },
+        { id: 101 + index * 10, streamType: 2, codec: "aac", languageCode: "pol" },
+        { id: 102 + index * 10, streamType: 3, codec: "srt", languageCode: "eng" },
+      ] }],
+    })),
+  };
+}
+
+it.each(["video", "audio", "subtitle"] as const)("preserves relative progress when %s selects another file", async entry => {
+  vi.mocked(getMediaMetadata).mockResolvedValue(multipleVersions());
+  callbacks.getCurrentTime.mockReturnValue(60);
+  callbacks.getDuration.mockReturnValue(120);
+  await render();
+  expect(media.activeVersion?.part.id).toBe(20);
+  await act(async () => {
+    if (entry === "video") await media.selectMediaVersion(media.mediaVersions[1]);
+    else if (entry === "audio") await media.selectAudioTrack(media.audioChoices.find(choice => choice.part.id === 21)!);
+    else await media.selectSubtitleTrack(media.subtitleChoices.find(choice => choice.part.id === 21)!);
+  });
+  expect(media.activeVersion?.part.id).toBe(21);
+  expect(callbacks.requestResumeAt).toHaveBeenLastCalledWith(30);
+});
+
+it.each(["audio", "subtitle", "quality", "disableSubtitles"] as const)("retains exact seconds for %s within the same file", async entry => {
+  vi.mocked(getMediaMetadata).mockResolvedValue(multipleVersions());
+  callbacks.getDuration.mockReturnValue(100);
+  await render();
+  await act(async () => {
+    if (entry === "audio") await media.selectAudioTrack(media.audioChoices.find(choice => choice.stream.id === 101)!);
+    else if (entry === "subtitle") await media.selectSubtitleTrack(media.subtitleChoices.find(choice => choice.part.id === 20)!);
+    else if (entry === "quality") await media.selectQuality({ bitrate: 8000 });
+    else await media.disableSubtitles();
+  });
+  expect(media.activeVersion?.part.id).toBe(20);
+  expect(callbacks.requestResumeAt).toHaveBeenLastCalledWith(41);
+});
+
+it("captures the old timeline before async work and resolves the destination from refreshed metadata", async () => {
+  vi.mocked(getMediaMetadata).mockResolvedValue(multipleVersions());
+  callbacks.getCurrentTime.mockReturnValue(60);
+  callbacks.getDuration.mockReturnValue(120);
+  await render();
+  let finish!: (metadata: MediaMetadata) => void;
+  vi.mocked(getMediaMetadata).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  let changing!: Promise<void>;
+  await act(async () => { changing = media.selectMediaVersion(media.mediaVersions[1]); });
+  callbacks.getCurrentTime.mockReturnValue(0);
+  callbacks.getDuration.mockReturnValue(0);
+  const refreshed = multipleVersions();
+  refreshed.Media![1].Part![0].duration = 40_000;
+  refreshed.Media!.reverse();
+  await act(async () => { finish(refreshed); await changing; });
+  expect(media.activeVersion?.mediaIndex).toBe(0);
+  expect(media.activeVersion?.part.id).toBe(21);
+  expect(callbacks.requestResumeAt).toHaveBeenLastCalledWith(20);
 });

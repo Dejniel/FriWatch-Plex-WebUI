@@ -1,6 +1,6 @@
 import { overlayContainer } from "shared/lib/overlayContainer";
 import { SearchRounded } from "@mui/icons-material";
-import { alpha, Divider, Paper, Popover, useTheme } from "@mui/material";
+import { alpha, Box, Divider, Popover, useTheme } from "@mui/material";
 import { useEffect, useState } from "react";
 import { mediaVersionDetails } from "entities/media/model";
 import { getPlaybackQualityOptions } from "../model/playbackPresentation";
@@ -74,26 +74,36 @@ export default function PlaybackSettingsPopover({
       onClose={onClose}
       anchorOrigin={{ vertical: "top", horizontal: "center" }}
       transformOrigin={{ vertical: "bottom", horizontal: "center" }}
-      sx={{
-        "& .MuiPaper-root": {
-          overflow: "hidden",
-          borderRadius: 1,
-          background: "transparent",
+      slotProps={{
+        paper: {
+          role: "dialog",
+          "aria-label": "Playback settings",
+          sx: {
+            width: page === 4 ? { xs: "calc(100vw - 24px)", sm: 520 } : 350,
+            maxWidth: "calc(100vw - 24px)",
+            maxHeight: "min(70dvh, 600px)",
+            display: "flex",
+            flexDirection: "column",
+            overflow: "hidden",
+            borderRadius: 1,
+            background: "transparent",
+            userSelect: "none",
+            backdropFilter: "blur(20px)",
+            border: `1px solid ${alpha(theme.palette.divider, 0.1)}`,
+          },
         },
       }}
     >
-      <Paper
-        role="dialog"
-        aria-label="Playback settings"
-        sx={{
-          width: page === 4 ? { xs: "calc(100vw - 24px)", sm: 520 } : 350,
-          maxWidth: "calc(100vw - 24px)",
-          maxHeight: "min(70vh, 600px)",
-          overflowY: "auto",
-          userSelect: "none",
-          backdropFilter: "blur(20px)",
-          border: `1px solid ${alpha(theme.palette.divider, 0.1)}`,
-        }}
+      {page !== 0 &&
+        tuneSettingTab(setPage, {
+          pageNum: page === 4 ? 3 : 0,
+          text: page === 4 ? "Find subtitles" : "Back",
+        })}
+      <Box
+        role="region"
+        aria-label="Playback options"
+        tabIndex={0}
+        sx={{ minHeight: 0, overflowY: "auto", overflowX: "hidden" }}
       >
         {page === 0 && (
           <>
@@ -105,7 +115,6 @@ export default function PlaybackSettingsPopover({
 
         {page === 1 && activeVersion && (
           <>
-            {tuneSettingTab(setPage, { pageNum: 0, text: "Back" })}
             {mediaVersions.length > 1 && (
               <>
                 <TuneSectionLabel>Source</TuneSectionLabel>
@@ -156,7 +165,6 @@ export default function PlaybackSettingsPopover({
 
         {page === 2 && activeVersion && (
           <>
-            {tuneSettingTab(setPage, { pageNum: 0, text: "Back" })}
             {audioChoices.map((choice) => (
               <TuneOption
                 disabled={!choice.part.id || !choice.stream.id}
@@ -187,7 +195,6 @@ export default function PlaybackSettingsPopover({
 
         {page === 3 && activeVersion && (
           <>
-            {tuneSettingTab(setPage, { pageNum: 0, text: "Back" })}
             <TuneOption
               disabled={!activeVersion.part.id}
               selected={
@@ -244,10 +251,6 @@ export default function PlaybackSettingsPopover({
 
         {page === 4 && activeVersion && metadata && (
           <>
-            {tuneSettingTab(setPage, {
-              pageNum: 3,
-              text: "Find subtitles",
-            })}
             <SubtitleSearchPanel
               key={`${metadata.ratingKey}:${activeVersion.media.id}:${activeVersion.part.id}`}
               metadata={metadata}
@@ -259,7 +262,7 @@ export default function PlaybackSettingsPopover({
             />
           </>
         )}
-      </Paper>
+      </Box>
     </Popover>
   );
 }
