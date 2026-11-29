@@ -125,6 +125,11 @@ to the same gallery position. Queue/profile lifecycle and request contracts also
 have mocked tests; browser playback with synthetic audio does not verify PMS
 conversion or device codec support.
 
+Check the shared file inventory on the title and in its dialog: every video,
+audio and subtitle track must remain under its version and part. Include duplicate
+names, stream-specific bitrates, flags, missing metadata and long titles on mobile
+and with enlarged text.
+
 For file deletion tests, mount a separate directory of disposable samples writable
 by Plex; the normal `/data` sample mount remains read-only. Check deleting one
 version while retaining another, all parts of a multipart version, and whole

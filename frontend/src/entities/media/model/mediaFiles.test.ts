@@ -35,7 +35,7 @@ it("does not invent video dimensions for music or photos with missing data", () 
   expect(video).toContainEqual(["Video profile", "main 10"]);
   expect(video.map(([label]) => label)).not.toContain("Dynamic range");
   const audio = mediaFileFacts({ audioCodec: "flac", audioChannels: 2 });
-  expect(audio).toContainEqual(["Audio", "FLAC · 2 channels"]);
+  expect(audio).toContainEqual(["Audio format", "FLAC · 2 channels"]);
   expect(audio.map(([label]) => label)).not.toContain("Resolution");
   const photo = mediaFileFacts({
     make: "Camera",

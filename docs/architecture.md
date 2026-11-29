@@ -173,9 +173,11 @@ Cards, details and episodes delegate confirmed watched actions to
 `features/media-actions`: one application-level dialog/controller owns pending,
 errors, cancellation and retries. Unmatch uses the same confirmation controller.
 File information and deletion use that host as well. `entities/media` owns the
-read-only inventory of versions and all their parts; `media-actions` supplies
-downloads and owner-only deletion. A confirmation snapshots file identities and
-paths, then rechecks them and Plex's deletion permission before writing. Accepted
+read-only inventory of versions, parts and individual streams; `media-actions`
+supplies downloads and owner-only deletion. The title's Media tab and file dialog
+reuse that view. Track details retain duplicate names and reported values;
+absent stream bitrates never inherit file totals. A confirmation snapshots file
+identities and paths, then rechecks them and Plex's deletion permission before writing. Accepted
 deletions are verified before closing; retrying a failed verification only reads
 status. Verified version changes publish observed field differences, including
 for filters over files. Submitted writes reconcile their captured scope even

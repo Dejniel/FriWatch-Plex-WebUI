@@ -54,24 +54,17 @@ export function formatMediaFileSize(bytes?: number) {
   return `${(bytes / 1024 ** index).toFixed(index > 2 ? 1 : 0)} ${units[index]}`;
 }
 
+/** Plex reports both rendition and individual stream bitrates in kilobits/s. */
+export function formatMediaBitrate(bitrate?: number) {
+  if (bitrate === undefined || !Number.isFinite(bitrate) || bitrate <= 0)
+    return null;
+  return bitrate >= 1000
+    ? `${(bitrate / 1000).toLocaleString("en-US", { maximumFractionDigits: 2 })} Mb/s`
+    : `${bitrate.toLocaleString("en-US")} kb/s`;
+}
+
 export function mediaFileFacts(media: MediaRendition): [string, string][] {
   const streams = (media.Part ?? []).flatMap((part) => part.Stream ?? []);
-  const streamTitles = (type: 2 | 3) =>
-    [
-      ...new Set(
-        streams
-          .filter((stream) => stream.streamType === type)
-          .map(
-            (stream) =>
-              stream.extendedDisplayTitle ||
-              stream.displayTitle ||
-              [stream.language, stream.codec?.toUpperCase()]
-                .filter(Boolean)
-                .join(" · "),
-          )
-          .filter(Boolean),
-      ),
-    ].join(", ");
   return [
     [
       "Resolution",
@@ -81,22 +74,19 @@ export function mediaFileFacts(media: MediaRendition): [string, string][] {
     ["Dynamic range", media.videoDynamicRange],
     ["Video profile", media.videoProfile],
     ["Container", media.container?.toUpperCase()],
-    [
-      "Bitrate",
-      media.bitrate ? `${(media.bitrate / 1000).toFixed(1)} Mb/s` : "",
-    ],
+    ["Overall bitrate", formatMediaBitrate(media.bitrate)],
     ["Frame rate", media.videoFrameRate],
     [
-      "Audio",
-      streamTitles(2) ||
-        [
-          media.audioCodec?.toUpperCase(),
-          media.audioChannels ? `${media.audioChannels} channels` : "",
-        ]
-          .filter(Boolean)
-          .join(" · "),
+      "Audio format",
+      streams.some((stream) => stream.streamType === 2)
+        ? ""
+        : [
+            media.audioCodec?.toUpperCase(),
+            media.audioChannels ? `${media.audioChannels} channels` : "",
+          ]
+            .filter(Boolean)
+            .join(" · "),
     ],
-    ["Subtitles", streamTitles(3) || (media.videoCodec ? "None" : "")],
     [
       "Total size",
       media.Part?.length && media.Part.every((part) => part.size !== undefined)

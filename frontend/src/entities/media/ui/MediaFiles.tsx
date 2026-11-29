@@ -1,4 +1,4 @@
-import { Alert, Box, Grid, Paper, Typography } from "@mui/material";
+import { Alert, Box, Paper, Typography } from "@mui/material";
 import type { ReactNode } from "react";
 import type { MediaMetadata } from "plex/media";
 import {
@@ -8,6 +8,8 @@ import {
   type MediaFileVersion,
 } from "../model/mediaFiles";
 import { MediaSourcePath } from "./MediaSourcePath";
+import { MediaFacts } from "./MediaFacts";
+import { MediaStreams } from "./MediaStreams";
 
 /** Read-only inventory; feature-owned callbacks supply permitted operations. */
 export function MediaFiles({
@@ -37,6 +39,8 @@ export function MediaFiles({
       {versions.map((version, index) => (
         <Paper
           key={version.media.id ?? index}
+          component="section"
+          aria-label={version.label}
           variant="outlined"
           sx={{ p: { xs: 2, sm: 3 }, minWidth: 0 }}
         >
@@ -50,24 +54,21 @@ export function MediaFiles({
               mb: 2,
             }}
           >
-            <Typography variant="h6">{version.label}</Typography>
+            <Typography component="h3" variant="h6">
+              {version.label}
+            </Typography>
             {renderActions?.(version)}
           </Box>
-          <Grid container spacing={2.5} sx={{ mb: 3 }}>
-            {mediaFileFacts(version.media).map(([label, value]) => (
-              <Grid key={label} size={{ xs: 6, sm: 6, md: 3 }}>
-                <Typography variant="caption" color="text.secondary">
-                  {label}
-                </Typography>
-                <Typography sx={{ overflowWrap: "anywhere" }}>
-                  {value}
-                </Typography>
-              </Grid>
-            ))}
-          </Grid>
+          <Box sx={{ mb: 3 }}>
+            <MediaFacts facts={mediaFileFacts(version.media)} />
+          </Box>
           <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
             {version.parts.map((part, partIndex) => (
-              <Box key={part.id ?? partIndex}>
+              <Box
+                key={part.id ?? partIndex}
+                component="section"
+                aria-label={`Part ${partIndex + 1}`}
+              >
                 {version.parts.length > 1 && (
                   <Typography variant="caption" color="text.secondary">
                     Part {partIndex + 1}
@@ -83,6 +84,7 @@ export function MediaFiles({
                 <Typography variant="body2" color="text.secondary">
                   {formatMediaFileSize(part.size) ?? "Unknown size"}
                 </Typography>
+                <MediaStreams part={part} mediaType={data.type} />
               </Box>
             ))}
           </Box>
