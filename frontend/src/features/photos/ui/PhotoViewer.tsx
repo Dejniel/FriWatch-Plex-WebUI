@@ -179,6 +179,7 @@ export function PhotoViewer({
       open
       onClose={close}
       aria-label="Photo viewer"
+      data-focus-navigation="native"
       slotProps={{
         paper: {
           "aria-label": "Photo viewer",

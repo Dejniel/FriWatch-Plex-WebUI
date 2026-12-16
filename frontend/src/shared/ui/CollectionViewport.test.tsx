@@ -8,6 +8,8 @@ const retry = vi.fn();
 const items = new Map([[0, { id: "first" }]]);
 const grid = {
   ref: () => {},
+  navigationKey: "test",
+  revealItem: () => {},
   range: { start: 0, end: 2, visibleStart: 0, visibleEnd: 2 },
   rows: [0, 1, 2].map((index) => ({
     key: index,

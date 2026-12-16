@@ -23,7 +23,7 @@ export default function AppRoutes() {
         <Route path="/watch/:itemID" element={<></>} />
         <Route path="/sync/waitingroom" element={<></>} />
       </Routes>
-      <Box sx={{ width: "100%", height: "auto" }}>
+      <Box component="main" sx={{ width: "100%", height: "auto" }}>
         <Routes>
           <Route path="/" element={<HomeScreen />} />
           <Route

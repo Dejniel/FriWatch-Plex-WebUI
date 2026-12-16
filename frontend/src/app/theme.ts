@@ -43,6 +43,19 @@ export const appTheme = createTheme({
     caption: { fontSize: "0.8125rem", lineHeight: 1.5 },
   },
   components: {
+    MuiCssBaseline: {
+      styleOverrides: (theme) => ({
+        'html[data-directional-navigation="true"] :focus-visible': {
+          outline: `2px solid ${theme.palette.primary.main}`,
+          outlineOffset: 3,
+        },
+        'html[data-directional-navigation="true"] :is([data-nav-item], a, button, input, select, textarea, [tabindex])':
+          {
+            scrollMarginBlockStart: "6rem",
+            scrollMarginBlockEnd: "6rem",
+          },
+      }),
+    },
     MuiAppBar: {
       styleOverrides: {
         root: {

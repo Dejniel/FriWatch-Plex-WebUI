@@ -24,6 +24,13 @@ and the actions below remain planned.
 
 - Extend photo zoom with pinch/actual size and add slideshow settings.
 
+### Controller and TV navigation
+
+- Add Gamepad API input to the shared directional navigation used by the optional
+  arrow-key controls, with activation by actual controller use and a manual override.
+- Refine playback controls and viewing from a distance; verify controller/remote
+  behavior on representative console and TV browsers.
+
 ## Later
 
 ### Smart lists

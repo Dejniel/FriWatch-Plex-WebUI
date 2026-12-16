@@ -1,5 +1,10 @@
 import { useVirtualizer, useWindowVirtualizer } from "@tanstack/react-virtual";
-import React, { useEffect, useLayoutEffect, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useState,
+} from "react";
 
 export interface GridRange {
   start: number;
@@ -193,8 +198,16 @@ export function useVirtualGrid(options: VirtualGridOptions) {
       ),
     ),
   };
+  const revealItem = useCallback(
+    (index: number) => {
+      virtualizer.scrollToIndex(Math.floor(index / columns), { align: "auto" });
+    },
+    [virtualizer, columns],
+  );
   return {
     ref: setGridElement,
+    navigationKey: resetKey ?? "catalog",
+    revealItem,
     range,
     rows,
     columns,

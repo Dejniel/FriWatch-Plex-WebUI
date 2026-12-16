@@ -14,6 +14,7 @@ import {
 } from "entities/media/model";
 import ActionableMediaCard from "./ActionableMediaCard";
 import { PAGE_GUTTER } from "shared/ui/layout";
+import { useDirectionalCollection } from "shared/ui/useDirectionalCollection";
 
 const GAP = 10;
 
@@ -47,6 +48,7 @@ export function MediaShelf({
     index: 0,
   });
   const touch = useRef<{ x: number; y: number } | null>(null);
+  const root = useRef<HTMLElement>(null);
 
   useLayoutEffect(() => {
     if (!viewport) {
@@ -90,17 +92,28 @@ export function MediaShelf({
       setAnchor({ index, key: data[index]?.ratingKey });
     }
   };
+  const onDirectionalKey = useDirectionalCollection({
+    root,
+    count: pending ? 0 : data.length,
+    columns: Math.max(1, data.length),
+    identity: `shelf:${title}`,
+    reveal: (index) => setAnchor({ index, key: data[index]?.ratingKey }),
+  });
 
   if (!loading && data.length === 0) return null;
 
   return (
     <Box
       component="section"
+      ref={root}
+      data-nav-collection={`shelf:${title}`}
       aria-label={title}
       aria-roledescription="carousel"
       aria-busy={pending}
       tabIndex={0}
       onKeyDown={(event) => {
+        onDirectionalKey(event);
+        if (event.defaultPrevented) return;
         if (event.target !== event.currentTarget) return;
         if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
           event.preventDefault();
@@ -248,6 +261,10 @@ export function MediaShelf({
             return (
               <Box
                 key={pending ? index : data[index].ratingKey}
+                data-nav-item=""
+                data-nav-index={index}
+                data-nav-key={pending ? index : data[index].ratingKey}
+                tabIndex={-1}
                 role="group"
                 aria-roledescription="slide"
                 aria-label={`${index + 1} of ${count}`}

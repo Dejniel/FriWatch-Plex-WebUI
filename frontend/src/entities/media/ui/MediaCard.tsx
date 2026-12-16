@@ -141,9 +141,10 @@ function GridMediaCard({
           borderColor: (theme) => alpha(theme.palette.primary.main, 0.62),
         },
 
-        "&:hover .movie-item-hover-overlay": {
-          opacity: "1 !important",
-        },
+        "&:hover .movie-item-hover-overlay, &:focus-within .movie-item-hover-overlay":
+          {
+            opacity: "1 !important",
+          },
 
         "&:has(.movie-item-link:focus-visible)": {
           borderColor: (theme) => theme.palette.primary.light,

@@ -9,6 +9,8 @@ import {
   useServerSession,
 } from "features/session/public";
 import { MusicProvider } from "features/music/public";
+import { useUserSettings } from "features/settings/model";
+import { DirectionalNavigationProvider } from "shared/ui/DirectionalNavigation";
 import { useCatalogScrollRestoration } from "./useCatalogScrollRestoration";
 import Startup, { useStartupState } from "./startup/Startup";
 import AppRoutes from "./AppRoutes";
@@ -19,9 +21,7 @@ function AppManager() {
   const serverName = useServerSession((state) => state.server?.friendlyName);
 
   useEffect(() => {
-    document.title = serverName
-      ? `FriWatch - ${serverName}`
-      : "FriWatch";
+    document.title = serverName ? `FriWatch - ${serverName}` : "FriWatch";
   }, [serverName]);
 
   if (loading) return <Startup />;
@@ -34,12 +34,15 @@ function AppManager() {
 }
 
 function App() {
-  useCatalogScrollRestoration();
+  const directional = useUserSettings(
+    (state) => state.settings.ARROW_KEY_NAVIGATION === "true",
+  );
+  useCatalogScrollRestoration(directional);
   const sessionRevision = useAuthSession((state) => state.revision);
   usePlexSynchronization(sessionRevision);
 
   return (
-    <>
+    <DirectionalNavigationProvider enabled={directional}>
       <BigReader />
       <WatchTogetherFeature />
       <LibraryScreen />
@@ -47,7 +50,7 @@ function App() {
       <MusicProvider>
         <AppRoutes />
       </MusicProvider>
-    </>
+    </DirectionalNavigationProvider>
   );
 }
 

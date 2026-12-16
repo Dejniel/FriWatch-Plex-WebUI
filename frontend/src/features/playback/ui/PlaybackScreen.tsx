@@ -129,9 +129,10 @@ function PlaybackSession({
   }, [playing]);
 
   const retryPlayback = (retry: () => void | boolean) => {
-    const position = playbackRuntime.getDuration() > 0
-      ? playbackRuntime.getCurrentTime()
-      : null;
+    const position =
+      playbackRuntime.getDuration() > 0
+        ? playbackRuntime.getCurrentTime()
+        : null;
     if (retry() === false) return;
     if (position !== null) playbackRuntime.requestResumeAt(position);
     setShowError(false);
@@ -208,13 +209,15 @@ function PlaybackSession({
         <Typography sx={{ textAlign: "center" }}>{showError}</Typography>
         {playbackMedia.canTryOriginal && (
           <Typography sx={{ mt: 2, textAlign: "center" }}>
-            Try Original to play without video conversion. Your saved streaming quality will stay the same.
+            Try Original to play without video conversion. Your saved streaming
+            quality will stay the same.
           </Typography>
         )}
       </AppDialog>
 
       <Box
         ref={surface}
+        data-focus-navigation="native"
         tabIndex={-1}
         onPointerDown={(event) => {
           if (

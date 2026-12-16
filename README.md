@@ -29,6 +29,7 @@ FriWatch originated as a fork of [Ipmake/NevuForPlex](https://github.com/Ipmake/
 - **Plex Watchlist** inside libraries with an optional library filter, search, sorting, and local availability labels; the same view opens the full list from Home.
 - **Collections, playlists and personal photo albums** with search, sorting and paged contents. Media menus add items to existing or new lists. Own manual video/music playlists and photo albums support name/description editing, reordering, entry removal and deletion; playlists play in Plex order. Adding to collections follows library management permissions.
 - **Personalized navigation** on desktop and mobile, with library pinning, ordering, and optional icons only for each profile. The top bar groups remaining libraries in a compact selector with full names.
+- **Optional arrow-key navigation** for cards, detailed lists, galleries and shelves, with visible focus and return to the same item after browsing details. Enable it in Settings → Playback; Tab retains access to additional actions.
 - **Ratings and reviews** with personal ratings stored on Plex for video, music and photos. Movie and TV pages show a consistent 0–10 scale with provider labels, critic reviews, individual friend ratings, community reviews with spoiler protection, and writing or editing your own Plex review.
 - **Watched-state actions** for movies, shows, seasons and episodes, including selecting multiple episodes to mark played or unplayed together.
 

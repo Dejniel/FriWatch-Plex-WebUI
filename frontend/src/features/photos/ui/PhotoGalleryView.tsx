@@ -119,6 +119,7 @@ export function PhotoGalleryView<T>({
                     album ? { catalogNavigation: true } : { photoPreview: true }
                   }
                   aria-label={`${clip ? "Play video" : "View photo"} ${item.title}`}
+                  data-nav-primary=""
                   sx={{
                     display: "block",
                     position: "relative",

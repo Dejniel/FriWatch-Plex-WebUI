@@ -8,6 +8,7 @@ export const defaultUserSettings: UserSettings = {
   DISABLE_WATCHSCREEN_DARKENING: "false",
   AUTO_MATCH_TRACKS: "true",
   AUTO_NEXT_EP: "true",
+  ARROW_KEY_NAVIGATION: "false",
   LIBRARY_CARD_LAYOUT: "landscape",
   LIBRARY_CARD_SIZE: "40",
 };
@@ -22,8 +23,8 @@ export const userSettingsCacheKey = (profileKey: string) =>
 function parseSettings(value: unknown): UserSettings {
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
   return Object.fromEntries(
-    Object.entries(value).filter((entry): entry is [string, string] =>
-      typeof entry[1] === "string"
+    Object.entries(value).filter(
+      (entry): entry is [string, string] => typeof entry[1] === "string",
     ),
   );
 }
@@ -31,7 +32,9 @@ function parseSettings(value: unknown): UserSettings {
 function readCachedSettings(profileKey: string): UserSettings {
   try {
     return parseSettings(
-      JSON.parse(localStorage.getItem(userSettingsCacheKey(profileKey)) || "{}"),
+      JSON.parse(
+        localStorage.getItem(userSettingsCacheKey(profileKey)) || "{}",
+      ),
     );
   } catch {
     return {};
@@ -103,7 +106,8 @@ export const useUserSettings = create<UserSettingsState>((set, get) => ({
         return;
       set({
         status: "error",
-        error: "User settings could not be refreshed. Cached settings are being used.",
+        error:
+          "User settings could not be refreshed. Cached settings are being used.",
       });
     }
   },

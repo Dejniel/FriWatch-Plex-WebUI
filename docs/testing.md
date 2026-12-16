@@ -76,6 +76,16 @@ related titles must remain reachable by buttons, keyboard and swipe. Resizing or
 metadata refresh keeps the current item visible; changing titles starts at the
 first page. Already-supplied shelf data must not trigger another metadata read.
 
+Enable **Settings → Playback → Arrow-key navigation**. Check cards, detailed rows,
+galleries and shelves, including rapid held arrows, unloaded positions, page
+boundaries, resizing and contained scrolling. Keep only the usual virtual window
+mounted. After navigating to an album and back, the same item should regain focus;
+closing details should restore the originating card. Dialogs must keep focus inside.
+Tab must still reach secondary actions. Text fields, menus, sliders, photo-viewer
+keys and player shortcuts retain their controls. While a target is loading, change
+source, focus another control or scroll by wheel/touch: late data must not steal
+focus. Disable the option and verify ordinary arrow-key scrolling.
+
 Compare phone, tablet, desktop and ultrawide layouts. Check that Home exposes its
 first media row on desktop, title headers fit long metadata and expanded descriptions,
 and settings navigation stays beside its form. Track lists and album headers should

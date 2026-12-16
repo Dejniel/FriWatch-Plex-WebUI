@@ -1,0 +1,162 @@
+export type FocusDirection = "left" | "right" | "up" | "down";
+
+const directions: Record<string, FocusDirection> = {
+  ArrowLeft: "left",
+  ArrowRight: "right",
+  ArrowUp: "up",
+  ArrowDown: "down",
+};
+const controls =
+  'a[href],button,input,select,textarea,[tabindex],[contenteditable="true"]';
+const nativeKeys =
+  'input:not([type="checkbox"]):not([type="button"]):not([type="submit"]):not([type="reset"]),textarea,select,[contenteditable]:not([contenteditable="false"]),[role="slider"],[role="spinbutton"],[role="menu"],[role="listbox"],[role="combobox"],[role="tree"],[role="grid"],[role="radiogroup"],[data-focus-navigation="native"]';
+
+export function focusDirection(
+  event: Pick<
+    KeyboardEvent,
+    | "key"
+    | "altKey"
+    | "ctrlKey"
+    | "metaKey"
+    | "shiftKey"
+    | "isComposing"
+    | "defaultPrevented"
+  >,
+) {
+  if (
+    event.defaultPrevented ||
+    event.isComposing ||
+    event.altKey ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.shiftKey
+  )
+    return null;
+  return directions[event.key] ?? null;
+}
+
+export function ownsArrowKeys(target: Element) {
+  return Boolean(target.closest(nativeKeys));
+}
+
+export function canFocus(element: HTMLElement) {
+  return (
+    !element.matches(':disabled,[aria-disabled="true"]') &&
+    !element.closest('[inert],[hidden],[aria-hidden="true"]') &&
+    getComputedStyle(element).visibility !== "hidden" &&
+    element.getClientRects().length > 0
+  );
+}
+
+export function focusableElements(root: ParentNode) {
+  return Array.from(root.querySelectorAll<HTMLElement>(controls)).filter(
+    (element) => element.tabIndex >= 0 && canFocus(element),
+  );
+}
+
+/** A collection has one directional destination per item; Tab retains all actions. */
+export function primaryFocus(item: HTMLElement) {
+  const preferred = item.querySelector<HTMLElement>("[data-nav-primary]");
+  if (preferred && preferred.tabIndex >= 0 && canFocus(preferred))
+    return preferred;
+  return focusableElements(item)[0] ?? null;
+}
+
+export function moveFocus(element: HTMLElement) {
+  element.focus({ preventScroll: true });
+  element.scrollIntoView({
+    block: "nearest",
+    inline: "nearest",
+    behavior: "instant",
+  });
+}
+
+export function gridFocusIndex(
+  index: number,
+  count: number,
+  columns: number,
+  direction: FocusDirection,
+) {
+  if (!Number.isInteger(index) || index < 0 || index >= count || columns < 1)
+    return null;
+  if (direction === "left") return index % columns > 0 ? index - 1 : null;
+  if (direction === "right")
+    return (index + 1) % columns !== 0 && index + 1 < count ? index + 1 : null;
+  if (direction === "up") return index >= columns ? index - columns : null;
+  return Math.floor(index / columns) < Math.floor((count - 1) / columns)
+    ? Math.min(index + columns, count - 1)
+    : null;
+}
+
+/** Prefer aligned controls before diagonals, without depending on DOM order. */
+export function spatialFocusTarget(
+  origin: DOMRect,
+  candidates: readonly { element: HTMLElement; rect: DOMRect }[],
+  direction: FocusDirection,
+) {
+  const horizontal = direction === "left" || direction === "right";
+  const sign = direction === "left" || direction === "up" ? -1 : 1;
+  const main = (rect: DOMRect) =>
+    horizontal ? (rect.left + rect.right) / 2 : (rect.top + rect.bottom) / 2;
+  const cross = (rect: DOMRect) =>
+    horizontal ? (rect.top + rect.bottom) / 2 : (rect.left + rect.right) / 2;
+  let best: HTMLElement | null = null;
+  let bestScore = Infinity;
+  for (const { element, rect } of candidates) {
+    const distance = (main(rect) - main(origin)) * sign;
+    if (distance <= 1) continue;
+    const gap = horizontal
+      ? Math.max(origin.top - rect.bottom, rect.top - origin.bottom, 0)
+      : Math.max(origin.left - rect.right, rect.left - origin.right, 0);
+    const score =
+      distance + Math.abs(cross(rect) - cross(origin)) * 2 + gap * 4;
+    if (score < bestScore) {
+      bestScore = score;
+      best = element;
+    }
+  }
+  return best;
+}
+
+export function activeFocusScope() {
+  // MUI also uses modal roots for menus/popovers without aria-modal.
+  return (
+    Array.from(
+      document.querySelectorAll<HTMLElement>(
+        '.MuiModal-root,[aria-modal="true"]',
+      ),
+    )
+      .filter(canFocus)
+      .at(-1) ?? document.body
+  );
+}
+
+export interface FocusBookmark {
+  collection: string;
+  item: string;
+}
+
+export function focusBookmark(
+  element: Element | null,
+): FocusBookmark | undefined {
+  const collection = element?.closest<HTMLElement>("[data-nav-collection]");
+  const item = element?.closest<HTMLElement>("[data-nav-key]");
+  return collection && item
+    ? {
+        collection: collection.dataset.navCollection!,
+        item: item.dataset.navKey!,
+      }
+    : undefined;
+}
+
+export function bookmarkedFocus(bookmark: FocusBookmark) {
+  const collection = Array.from(
+    document.querySelectorAll<HTMLElement>("[data-nav-collection]"),
+  ).find((element) => element.dataset.navCollection === bookmark.collection);
+  const item =
+    collection &&
+    Array.from(collection.querySelectorAll<HTMLElement>("[data-nav-key]")).find(
+      (element) => element.dataset.navKey === bookmark.item,
+    );
+  return item ? primaryFocus(item) : null;
+}

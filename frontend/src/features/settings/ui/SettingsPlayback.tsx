@@ -21,6 +21,14 @@ function SettingsPlayback() {
 
       <Box sx={{ mt: 2, display: "flex", flexDirection: "column", gap: 2 }}>
         <CheckBoxOption
+          title="Arrow-key navigation"
+          subtitle="Move between cards and buttons with arrow keys. Use Enter to open an item and Tab to reach additional actions."
+          checked={settings.ARROW_KEY_NAVIGATION === "true"}
+          onChange={(checked) =>
+            void setSetting("ARROW_KEY_NAVIGATION", String(checked))
+          }
+        />
+        <CheckBoxOption
           title="Disable Watchscreen Darkening"
           subtitle="Disables the darkening effect when interacting with the watchscreen."
           checked={settings.DISABLE_WATCHSCREEN_DARKENING === "true"}
@@ -29,7 +37,7 @@ function SettingsPlayback() {
               "DISABLE_WATCHSCREEN_DARKENING",
               settings["DISABLE_WATCHSCREEN_DARKENING"] === "true"
                 ? "false"
-                : "true"
+                : "true",
             );
           }}
         />
@@ -41,7 +49,7 @@ function SettingsPlayback() {
           onChange={() => {
             setSetting(
               "AUTO_MATCH_TRACKS",
-              settings["AUTO_MATCH_TRACKS"] === "true" ? "false" : "true"
+              settings["AUTO_MATCH_TRACKS"] === "true" ? "false" : "true",
             );
           }}
         />
@@ -53,7 +61,7 @@ function SettingsPlayback() {
           onChange={() => {
             setSetting(
               "AUTO_NEXT_EP",
-              settings["AUTO_NEXT_EP"] === "true" ? "false" : "true"
+              settings["AUTO_NEXT_EP"] === "true" ? "false" : "true",
             );
           }}
         />

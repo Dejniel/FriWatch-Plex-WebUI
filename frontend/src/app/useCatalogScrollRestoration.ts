@@ -1,11 +1,18 @@
 import { useLayoutEffect, useRef } from "react";
 import { useLocation, useNavigationType } from "react-router-dom";
+import {
+  bookmarkedFocus,
+  focusBookmark,
+  type FocusBookmark,
+} from "shared/lib/focusNavigation";
 
 /** History positions are UI state, independent of cached server responses. */
-export function useCatalogScrollRestoration() {
+export function useCatalogScrollRestoration(directional = false) {
   const location = useLocation();
   const navigation = useNavigationType();
-  const positions = useRef(new Map<string, number>());
+  const positions = useRef(
+    new Map<string, { scroll: number; focus?: FocusBookmark }>(),
+  );
   const previousPath = useRef(location.pathname);
   useLayoutEffect(() => {
     const saved = positions.current;
@@ -14,13 +21,45 @@ export function useCatalogScrollRestoration() {
     const target = navigation === "POP" ? saved.get(location.key) : undefined;
     let frame = 0;
     let observer: ResizeObserver | null = null;
+    let focusObserver: MutationObserver | null = null;
+    const lifetime = new AbortController();
+    const stopFocusRestore = () => focusObserver?.disconnect();
+    const stopRestore = () => {
+      observer?.disconnect();
+      stopFocusRestore();
+      cancelAnimationFrame(frame);
+      lifetime.abort();
+    };
+    if (target) {
+      for (const type of ["pointerdown", "keydown", "wheel", "touchstart"]) {
+        window.addEventListener(type, stopRestore, {
+          capture: true,
+          passive: true,
+          signal: lifetime.signal,
+        });
+      }
+      window.addEventListener("blur", stopRestore, { signal: lifetime.signal });
+    }
+    if (directional && changedPath && target?.focus) {
+      const restoreFocus = () => {
+        const element = bookmarkedFocus(target.focus!);
+        if (element && !element.closest('[aria-hidden="true"]')) {
+          element.focus({ preventScroll: true });
+          stopFocusRestore();
+        }
+      };
+      focusObserver = new MutationObserver(restoreFocus);
+      focusObserver.observe(document.body, { childList: true, subtree: true });
+      restoreFocus();
+    }
     if (
-      (location.pathname.startsWith("/browse/") || location.pathname.startsWith("/search")) &&
+      (location.pathname.startsWith("/browse/") ||
+        location.pathname.startsWith("/search")) &&
       (changedPath || target !== undefined)
     ) {
       const restore = () => {
-        window.scrollTo({ top: target ?? 0, behavior: "instant" });
-        if (target === undefined || window.scrollY >= target - 1)
+        window.scrollTo({ top: target?.scroll ?? 0, behavior: "instant" });
+        if (target === undefined || window.scrollY >= target.scroll - 1)
           observer?.disconnect();
       };
       if (target !== undefined) {
@@ -33,16 +72,24 @@ export function useCatalogScrollRestoration() {
       restore();
     }
     let lastScroll = window.scrollY;
+    let lastFocus = directional
+      ? focusBookmark(document.activeElement)
+      : undefined;
+    const rememberFocus = () => {
+      const bookmark = focusBookmark(document.activeElement);
+      if (bookmark) lastFocus = bookmark;
+    };
     const remember = () => {
       lastScroll = window.scrollY;
     };
     window.addEventListener("scroll", remember, { passive: true });
+    if (directional) document.addEventListener("focusin", rememberFocus);
     return () => {
-      saved.set(location.key, lastScroll);
+      saved.set(location.key, { scroll: lastScroll, focus: lastFocus });
       window.removeEventListener("scroll", remember);
       if (saved.size > 100) saved.delete(saved.keys().next().value!);
-      cancelAnimationFrame(frame);
-      observer?.disconnect();
+      stopRestore();
+      document.removeEventListener("focusin", rememberFocus);
     };
-  }, [location.key, location.pathname, navigation]);
+  }, [location.key, location.pathname, navigation, directional]);
 }

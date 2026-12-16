@@ -24,6 +24,7 @@ export default function StretchedLink({
       state={state}
       className={className}
       aria-label={label}
+      data-nav-primary=""
       onClick={onClick}
       sx={{
         position: "absolute",

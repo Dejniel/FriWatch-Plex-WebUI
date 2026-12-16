@@ -51,6 +51,7 @@ export function MediaRow({
     >
       <Box
         {...(target ? { component: Link, to: target } : {})}
+        data-nav-primary=""
         sx={{
           display: "flex",
           alignItems: "center",
