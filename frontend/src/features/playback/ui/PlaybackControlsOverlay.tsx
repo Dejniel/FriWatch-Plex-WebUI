@@ -86,14 +86,9 @@ export default function PlaybackControlsOverlay({
   });
   const controlsVisible = controls.visible;
   useNavigationScope(getSurface, (command, input) => {
-    if (input.source !== "gamepad") return false;
     controls.show();
     if (command === "back") {
       commands.exitPlayback();
-      return true;
-    }
-    if (command === "playPause") {
-      commands.togglePlayback();
       return true;
     }
     if (command === "context") {
@@ -101,11 +96,7 @@ export default function PlaybackControlsOverlay({
       return true;
     }
     if (input.target === getSurface()) {
-      if (command === "accept") {
-        commands.togglePlayback();
-        return true;
-      }
-      if (isFocusDirection(command)) {
+      if (command === "accept" || isFocusDirection(command)) {
         const surface = getSurface();
         requestAnimationFrame(() => {
           if (document.activeElement === surface)

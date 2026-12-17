@@ -9,7 +9,7 @@ import { useRef, useState } from "react";
 import { isFocusDirection } from "shared/lib/navigationCommands";
 import { useNavigationScope } from "./DirectionalNavigation";
 
-/** Controller input uses widget callbacks; native keyboard handling stays with MUI. */
+/** Directional keyboard and controller input share the widget's value/open callbacks. */
 type NavigationSelectProps<Value> = Omit<
   SelectProps<Value>,
   "onOpen" | "onClose"
@@ -25,14 +25,8 @@ export function NavigationSelect<Value = unknown>(
     setOpened(false);
     props.onClose?.();
   };
-  useNavigationScope(root, (command, input) => {
-    if (
-      input.source !== "gamepad" ||
-      command !== "accept" ||
-      props.disabled ||
-      props.native
-    )
-      return false;
+  useNavigationScope(root, (command) => {
+    if (command !== "accept" || props.disabled || props.native) return false;
     if (open) close();
     else {
       setOpened(true);
@@ -80,12 +74,7 @@ export function NavigationSlider(
 ) {
   const root = useRef<HTMLElement>(null);
   useNavigationScope(root, (command, input) => {
-    if (
-      input.source !== "gamepad" ||
-      !isFocusDirection(command) ||
-      props.disabled
-    )
-      return false;
+    if (!isFocusDirection(command) || props.disabled) return false;
     const vertical = props.orientation === "vertical";
     if (
       vertical

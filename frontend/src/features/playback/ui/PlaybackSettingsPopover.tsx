@@ -50,13 +50,13 @@ export default function PlaybackSettingsPopover({
   const theme = useTheme();
   const [page, setPage] = useState(0);
   const [options, setOptions] = useState<HTMLElement | null>(null);
-  const { inputMode } = useDirectionalNavigation();
+  const { inputMode, active: navigationActive } = useDirectionalNavigation();
   useLayoutEffect(() => {
-    if (open && options && inputMode === "gamepad") {
+    if (open && options && navigationActive && inputMode !== "pointer") {
       const first = focusableElements(options)[0];
       if (first) moveFocus(first);
     }
-  }, [open, options, page, inputMode]);
+  }, [open, options, page, inputMode, navigationActive]);
   const {
     metadata,
     activeVersion,

@@ -34,7 +34,10 @@ import { MediaItemMenu } from "features/media-actions/public";
 import { overlayContainer } from "shared/lib/overlayContainer";
 import { useImageLoading, imageFadeSx } from "shared/ui/useImageLoading";
 import { QueryErrorAlert } from "shared/ui/QueryErrorAlert";
-import { useNavigationScope } from "shared/ui/DirectionalNavigation";
+import {
+  useDirectionalNavigation,
+  useNavigationScope,
+} from "shared/ui/DirectionalNavigation";
 import type { CollectionRange } from "shared/ui/CollectionViewport";
 import { adjacentPhoto, photoIndex } from "../model/photos";
 
@@ -45,6 +48,7 @@ export function PhotoViewer({
   range: Pick<CollectionRange<MediaItemData>, "items" | "errors" | "retry">;
   renderMenuItems?: (position: number, close: () => void) => React.ReactNode;
 }) {
+  const { keyboardEnabled } = useDirectionalNavigation();
   const [params, setParams] = useSearchParams();
   const location = useLocation();
   const navigate = useNavigate();
@@ -112,8 +116,7 @@ export function PhotoViewer({
     zoom,
   };
   useNavigationScope(root, (command, input) => {
-    if (input.source !== "gamepad" || input.target !== imageViewport.current)
-      return false;
+    if (input.target !== imageViewport.current) return false;
     const current = callbacks.current;
     if (command === "left" && current.previous) {
       current.openAt(current.previousIndex!);
@@ -129,6 +132,7 @@ export function PhotoViewer({
     setZoom(1);
   }, [id]);
   useEffect(() => {
+    if (keyboardEnabled) return;
     const key = (event: KeyboardEvent) => {
       if (
         event.target instanceof HTMLElement &&
@@ -147,7 +151,7 @@ export function PhotoViewer({
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, []);
+  }, [keyboardEnabled]);
   useEffect(() => {
     if (!slideshow) return;
     const timer = window.setInterval(() => {
@@ -194,7 +198,6 @@ export function PhotoViewer({
       open
       onClose={close}
       aria-label="Photo viewer"
-      data-focus-navigation="native"
       slotProps={{
         paper: {
           "aria-label": "Photo viewer",
@@ -278,6 +281,7 @@ export function PhotoViewer({
             ref={imageViewport}
             tabIndex={0}
             aria-label="Current photo"
+            data-nav-initial=""
             sx={{
               flex: 1,
               minWidth: 0,

@@ -14,16 +14,16 @@ import {
   activeFocusScope,
   canFocus,
   focusableElements,
-  focusDirection,
   leafFocusTargets,
   moveFocus,
-  ownsArrowKeys,
+  ownsKeyboardInput,
   primaryFocus,
   spatialFocusTarget,
 } from "shared/lib/focusNavigation";
 import {
   createNavigationRegistry,
   isFocusDirection,
+  keyboardNavigationCommand,
   type NavigationCommand,
   type NavigationHandler,
   type NavigationSource,
@@ -33,13 +33,29 @@ import { activateControl, navigateWidget } from "shared/lib/navigationWidgets";
 
 const DirectionalNavigation = createContext({
   enabled: false,
+  keyboardEnabled: false,
   active: false,
   inputMode: "pointer" as "pointer" | NavigationSource,
   register:
     (_element: HTMLElement, _handler: NavigationHandler): (() => void) =>
     () => {},
+  registerCommand:
+    (_command: NavigationCommand, _handler: NavigationHandler): (() => void) =>
+    () => {},
 });
 export const useDirectionalNavigation = () => useContext(DirectionalNavigation);
+
+/** Commands such as pause belong to the active media session, including its overlays. */
+export function useNavigationCommand(
+  command: NavigationCommand,
+  handler: NavigationHandler,
+) {
+  const { registerCommand } = useDirectionalNavigation();
+  useLayoutEffect(
+    () => registerCommand(command, handler),
+    [command, handler, registerCommand],
+  );
+}
 
 /** Scope handlers receive commands, regardless of which device produced them. */
 export function useNavigationScope(
@@ -80,8 +96,9 @@ export function DirectionalNavigationProvider({
         scope.contains(document.activeElement)
           ? document.activeElement
           : scope;
-      if (source === "keyboard" && ownsArrowKeys(activeElement)) return false;
       setInputMode(source);
+      if (registry.handleCommand(command, { source, target: activeElement }))
+        return true;
       if (registry.handle(command, { source, target: activeElement }, scope))
         return true;
       if (command === "back") {
@@ -104,11 +121,7 @@ export function DirectionalNavigationProvider({
       if (command === "accept" && activeElement !== scope)
         return activateControl(activeElement);
       if (!isFocusDirection(command) && command !== "accept") return false;
-      if (
-        source === "gamepad" &&
-        isFocusDirection(command) &&
-        navigateWidget(activeElement, command)
-      )
+      if (isFocusDirection(command) && navigateWidget(activeElement, command))
         return true;
       const currentItem = activeElement.closest("[data-nav-item]");
       const candidates = leafFocusTargets(
@@ -170,38 +183,78 @@ export function DirectionalNavigationProvider({
     };
   }, [active, gamepad, inputMode]);
   useEffect(() => {
-    const pointer = () => setInputMode("pointer");
-    window.addEventListener("pointerdown", pointer, true);
-    const keydown = (event: KeyboardEvent) => {
+    const lifetime = new AbortController();
+    const routed = new WeakSet<KeyboardEvent>();
+    const pressed = new Set<string>();
+    const consume = (event: KeyboardEvent) => {
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    const activeElement = () =>
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : document.body;
+    const readCommand = (event: KeyboardEvent) => {
+      const target = activeElement();
+      return ownsKeyboardInput(target)
+        ? null
+        : keyboardNavigationCommand(
+            event,
+            target,
+            keyboardEnabled,
+            registry.hasCommand("playPause"),
+          );
+    };
+    const keydown = (event: KeyboardEvent, command = readCommand(event)) => {
       setInputMode("keyboard");
-      if (
-        !keyboardEnabled ||
-        event.defaultPrevented ||
-        event.isComposing ||
-        event.altKey ||
-        event.ctrlKey ||
-        event.metaKey
-      )
+      if (!command) return;
+      const key = event.code || event.key;
+      if (latestSend.current(command, "keyboard")) {
+        if (!isFocusDirection(command)) pressed.add(key);
+        consume(event);
+      }
+    };
+    const capture = (event: KeyboardEvent) => {
+      // A held action stays owned even after it opens a menu or focuses an editor.
+      if (event.repeat && pressed.has(event.code || event.key)) {
+        consume(event);
         return;
-      const command =
-        focusDirection(event) ??
-        (event.key === "Escape"
-          ? "back"
-          : event.key === "ContextMenu" ||
-              (event.shiftKey && event.key === "F10")
-            ? "context"
-            : !event.shiftKey && event.key === "Enter"
-              ? "accept"
-              : null);
-      if (command && latestSend.current(command, "keyboard"))
-        event.preventDefault();
+      }
+      const command = readCommand(event);
+      if (!command) return;
+      // Owned regions receive commands before native widget/player key handlers.
+      if (
+        command === "playPause" ||
+        registry.hasScope(activeElement(), activeFocusScope())
+      ) {
+        routed.add(event);
+        keydown(event, command);
+      }
     };
-    window.addEventListener("keydown", keydown);
-    return () => {
-      window.removeEventListener("keydown", keydown);
-      window.removeEventListener("pointerdown", pointer, true);
+    const bubble = (event: KeyboardEvent) => {
+      if (!routed.has(event)) keydown(event);
     };
-  }, [keyboardEnabled]);
+    const keyup = (event: KeyboardEvent) => {
+      if (pressed.delete(event.code || event.key)) consume(event);
+    };
+    window.addEventListener("keydown", capture, {
+      capture: true,
+      signal: lifetime.signal,
+    });
+    window.addEventListener("keydown", bubble, { signal: lifetime.signal });
+    window.addEventListener("keyup", keyup, {
+      capture: true,
+      signal: lifetime.signal,
+    });
+    window.addEventListener("blur", () => pressed.clear(), {
+      signal: lifetime.signal,
+    });
+    window.addEventListener("pointerdown", () => setInputMode("pointer"), {
+      capture: true,
+      signal: lifetime.signal,
+    });
+    return () => lifetime.abort();
+  }, [keyboardEnabled, registry]);
   useEffect(() => {
     if (gamepad === "off") return;
     return observeGamepadInput(
@@ -212,9 +265,11 @@ export function DirectionalNavigationProvider({
   const value = useMemo(
     () => ({
       enabled: keyboardEnabled || gamepad !== "off",
+      keyboardEnabled,
       active,
       inputMode,
       register: registry.register,
+      registerCommand: registry.registerCommand,
     }),
     [active, gamepad, inputMode, keyboardEnabled, registry],
   );

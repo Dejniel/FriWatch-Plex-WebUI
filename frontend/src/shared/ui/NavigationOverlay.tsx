@@ -35,9 +35,15 @@ export const NavigationDrawer = forwardRef<
 
 function useOverlayBack(close: () => void) {
   const [root, setRoot] = useState<HTMLDivElement | null>(null);
-  const { inputMode } = useDirectionalNavigation();
+  const { inputMode, active: navigationActive } = useDirectionalNavigation();
   useLayoutEffect(() => {
-    if (!root || inputMode !== "gamepad" || !canFocus(root)) return;
+    if (
+      !root ||
+      !navigationActive ||
+      inputMode === "pointer" ||
+      !canFocus(root)
+    )
+      return;
     const active = document.activeElement;
     if (
       active instanceof HTMLElement &&
@@ -46,9 +52,13 @@ function useOverlayBack(close: () => void) {
         active.matches('[role="menuitem"],[role="option"]'))
     )
       return;
-    const first = leafFocusTargets(focusableElements(root))[0];
+    const preferred = root.querySelector<HTMLElement>("[data-nav-initial]");
+    const first =
+      preferred && canFocus(preferred)
+        ? preferred
+        : leafFocusTargets(focusableElements(root))[0];
     if (first) moveFocus(first);
-  }, [root, inputMode]);
+  }, [root, inputMode, navigationActive]);
   useNavigationScope(
     () => root,
     (command) => {

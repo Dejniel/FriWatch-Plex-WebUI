@@ -217,7 +217,6 @@ function PlaybackSession({
 
       <Box
         ref={surface}
-        data-focus-navigation="native"
         tabIndex={-1}
         onPointerDown={(event) => {
           if (

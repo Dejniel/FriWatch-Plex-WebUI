@@ -30,11 +30,7 @@ export function PlaybackSeekBar({
     seekBy(command === "left" ? -10 : 10);
     return true;
   };
-  useNavigationScope(
-    root,
-    (command, input) =>
-      input.source === "gamepad" && (move(command) || command === "accept"),
-  );
+  useNavigationScope(root, (command) => move(command) || command === "accept");
   return (
     <Box
       ref={useForkRef(root, ref)}

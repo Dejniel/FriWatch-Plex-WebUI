@@ -1,3 +1,4 @@
+import { DirectionalNavigationProvider } from "shared/ui/DirectionalNavigation";
 import type { MediaMetadata } from "entities/media/model";
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -35,7 +36,15 @@ describe("playback commands", () => {
     return null;
   }
   async function render() {
-    await act(async () => root.render(React.createElement(Harness)));
+    await act(async () =>
+      root.render(
+        React.createElement(
+          DirectionalNavigationProvider,
+          { enabled: false },
+          React.createElement(Harness),
+        ),
+      ),
+    );
   }
   beforeEach(() => {
     (
@@ -133,25 +142,38 @@ describe("playback commands", () => {
     expect(options.runtime.togglePlaying).toHaveBeenCalledTimes(1);
   });
 
-  it("leaves Space to editors, sliders and overlays inside the fullscreen surface", async () => {
+  it("pauses from focused menu/slider controls, including portaled overlays", async () => {
+    await render();
+    for (const role of ["slider", "dialog", "menu", "listbox"]) {
+      const portal = document.createElement("div");
+      portal.setAttribute("role", role);
+      const button = document.createElement("button");
+      portal.appendChild(button);
+      document.body.appendChild(portal);
+      try {
+        button.focus();
+        expect(key(button, "keydown").defaultPrevented).toBe(true);
+        expect(key(button, "keyup").defaultPrevented).toBe(true);
+      } finally {
+        portal.remove();
+      }
+    }
+    expect(options.runtime.togglePlaying).toHaveBeenCalledTimes(4);
+  });
+
+  it("leaves Space to editable controls inside the fullscreen surface", async () => {
     await render();
     const targets = ["input", "textarea", "select"].map((tag) =>
       document.createElement(tag),
     );
-    for (const role of ["slider", "dialog", "menu", "listbox"]) {
-      const parent = document.createElement("div");
-      parent.setAttribute("role", role);
-      const button = document.createElement("button");
-      parent.appendChild(button);
-      surface.appendChild(parent);
-      targets.push(button);
-    }
     const editor = document.createElement("div");
     editor.contentEditable = "true";
     editor.setAttribute("contenteditable", "true");
     targets.push(editor);
     for (const target of targets) {
       if (!surface.contains(target)) surface.appendChild(target);
+      target.tabIndex = 0;
+      target.focus();
       expect(key(target, "keydown").defaultPrevented).toBe(false);
       expect(key(target, "keyup").defaultPrevented).toBe(false);
     }
@@ -161,7 +183,8 @@ describe("playback commands", () => {
   it("respects disabled shortcuts, modifiers, composition and cleanup", async () => {
     options.enabled = false;
     await render();
-    expect(key(surface, "keydown").defaultPrevented).toBe(false);
+    expect(key(surface, "keydown").defaultPrevented).toBe(true);
+    key(surface, "keyup");
     options = { ...options, enabled: true };
     await render();
     for (const flags of [

@@ -126,47 +126,55 @@ it("opens the selected item's menu and closes one layer before navigating back",
   expect(back).toHaveBeenCalledOnce();
 });
 
-it("opens selects, changes values and operates sliders through their existing callbacks", async () => {
-  device = installGamepad();
-  const committed = vi.fn();
-  function Controls() {
-    const [choice, setChoice] = useState("one"),
-      [volume, setVolume] = useState(20);
-    return (
-      <DirectionalNavigationProvider enabled={false} gamepad="on">
-        <NavigationSelect
-          value={choice}
-          onChange={(event) => setChoice(event.target.value)}
-          inputProps={{ "aria-label": "Choice" }}
+it.each(["keyboard", "gamepad"])(
+  "opens selects, changes values and operates sliders through their existing callbacks using %s",
+  async (source) => {
+    if (source === "gamepad") device = installGamepad();
+    const command = (button: number, keyboard: string) =>
+      source === "gamepad" ? press(button) : key(keyboard);
+    const committed = vi.fn();
+    function Controls() {
+      const [choice, setChoice] = useState("one"),
+        [volume, setVolume] = useState(20);
+      return (
+        <DirectionalNavigationProvider
+          enabled={source === "keyboard"}
+          gamepad={source === "gamepad" ? "on" : "off"}
         >
-          <MenuItem value="one">One</MenuItem>
-          <MenuItem value="two">Two</MenuItem>
-        </NavigationSelect>
-        <NavigationSlider
-          aria-label="Volume"
-          value={volume}
-          min={0}
-          max={100}
-          step={5}
-          onChange={(_event, value) => setVolume(value as number)}
-          onChangeCommitted={committed}
-        />
-      </DirectionalNavigationProvider>
-    );
-  }
-  await act(async () => root.render(<Controls />));
-  host.querySelector<HTMLElement>('[role="combobox"]')!.focus();
-  await press(0);
-  await press(13);
-  await press(0);
-  expect(host.querySelector('[role="combobox"]')?.textContent).toBe("Two");
-  host.querySelector<HTMLInputElement>('input[type="range"]')!.focus();
-  await press(15);
-  expect(host.querySelector('input[type="range"]')?.getAttribute("value")).toBe(
-    "25",
-  );
-  expect(committed).toHaveBeenCalledOnce();
-});
+          <NavigationSelect
+            value={choice}
+            onChange={(event) => setChoice(event.target.value)}
+            inputProps={{ "aria-label": "Choice" }}
+          >
+            <MenuItem value="one">One</MenuItem>
+            <MenuItem value="two">Two</MenuItem>
+          </NavigationSelect>
+          <NavigationSlider
+            aria-label="Volume"
+            value={volume}
+            min={0}
+            max={100}
+            step={5}
+            onChange={(_event, value) => setVolume(value as number)}
+            onChangeCommitted={committed}
+          />
+        </DirectionalNavigationProvider>
+      );
+    }
+    await act(async () => root.render(<Controls />));
+    host.querySelector<HTMLElement>('[role="combobox"]')!.focus();
+    await command(0, "Enter");
+    await command(13, "ArrowDown");
+    await command(0, "Enter");
+    expect(host.querySelector('[role="combobox"]')?.textContent).toBe("Two");
+    host.querySelector<HTMLInputElement>('input[type="range"]')!.focus();
+    await command(15, "ArrowRight");
+    expect(
+      host.querySelector('input[type="range"]')?.getAttribute("value"),
+    ).toBe("25");
+    expect(committed).toHaveBeenCalledOnce();
+  },
+);
 
 it("disables controller polling when the preference is off", async () => {
   device = installGamepad();
@@ -217,11 +225,106 @@ async function key(key: string) {
       new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
     ),
   );
+  await act(async () =>
+    document.activeElement!.dispatchEvent(
+      new KeyboardEvent("keyup", { key, bubbles: true, cancelable: true }),
+    ),
+  );
 }
 const button = (text: string) =>
   Array.from(host.querySelectorAll<HTMLButtonElement>("button")).find(
     (element) => element.textContent === text,
   )!;
+
+it("opens card actions with Space without activating an option on keyup or repeating a held key", async () => {
+  const opened = vi.fn(),
+    selected = vi.fn(),
+    repeated = vi.fn();
+  function Movie() {
+    const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+    return (
+      <DirectionalNavigationProvider enabled>
+        <div data-nav-item="">
+          <a data-nav-primary="" href="#details">
+            Movie
+          </a>
+          <button
+            data-nav-context=""
+            onClick={(event) => {
+              opened();
+              setAnchor(event.currentTarget);
+            }}
+          >
+            Actions
+          </button>
+        </div>
+        <NavigationMenu
+          open={Boolean(anchor)}
+          anchorEl={anchor}
+          onClose={() => setAnchor(null)}
+        >
+          <MenuItem onClick={selected} onKeyDown={repeated}>
+            Play
+          </MenuItem>
+        </NavigationMenu>
+      </DirectionalNavigationProvider>
+    );
+  }
+  await act(async () => root.render(<Movie />));
+  const movie = host.querySelector("a")!;
+  movie.focus();
+  await act(async () =>
+    movie.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: " ",
+        bubbles: true,
+        cancelable: true,
+      }),
+    ),
+  );
+  await act(async () =>
+    document.activeElement!.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: " ",
+        repeat: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    ),
+  );
+  await act(async () =>
+    document.activeElement!.dispatchEvent(
+      new KeyboardEvent("keyup", { key: " ", bubbles: true, cancelable: true }),
+    ),
+  );
+  expect(opened).toHaveBeenCalledOnce();
+  expect(selected).not.toHaveBeenCalled();
+  expect(repeated).not.toHaveBeenCalled();
+  await key("Enter");
+  expect(selected).toHaveBeenCalledOnce();
+});
+
+it("leaves ordinary button Space activation to the browser, including card actions", async () => {
+  await act(async () =>
+    root.render(
+      <DirectionalNavigationProvider enabled>
+        <div data-nav-item="">
+          <button>Play</button>
+          <button data-nav-context="">Actions</button>
+        </div>
+      </DirectionalNavigationProvider>,
+    ),
+  );
+  const play = button("Play");
+  play.focus();
+  const down = new KeyboardEvent("keydown", {
+    key: " ",
+    bubbles: true,
+    cancelable: true,
+  });
+  play.dispatchEvent(down);
+  expect(down.defaultPrevented).toBe(false);
+});
 
 it("moves by screen position, skips disabled controls, and is opt-in", async () => {
   const content = (
@@ -316,15 +419,15 @@ it("keeps focus inside the active modal, including popovers without aria-modal",
   expect(document.activeElement).toBe(button("Dialog two"));
 });
 
-it("leaves text editing, player commands and child keyboard handlers untouched", async () => {
+it("leaves text editing, native trees and unregistered keyboard handlers untouched", async () => {
   const handled = vi.fn((event) => event.preventDefault());
   await act(async () =>
     root.render(
       <DirectionalNavigationProvider enabled>
         <input aria-label="Search" />
         <button data-x="100">Other</button>
-        <div data-focus-navigation="native">
-          <button>Player</button>
+        <div role="tree">
+          <button>Tree</button>
         </div>
         <button onKeyDown={handled}>Owned</button>
       </DirectionalNavigationProvider>,
@@ -334,9 +437,9 @@ it("leaves text editing, player commands and child keyboard handlers untouched",
   input.focus();
   await key("ArrowRight");
   expect(document.activeElement).toBe(input);
-  button("Player").focus();
+  button("Tree").focus();
   await key("ArrowRight");
-  expect(document.activeElement).toBe(button("Player"));
+  expect(document.activeElement).toBe(button("Tree"));
   button("Owned").focus();
   await key("ArrowRight");
   expect(document.activeElement).toBe(button("Owned"));

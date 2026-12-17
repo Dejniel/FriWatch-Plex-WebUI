@@ -53,7 +53,7 @@ function SettingsPlayback() {
         </FormControl>
         <CheckBoxOption
           title="Arrow-key navigation"
-          subtitle="Move between cards and buttons with arrow keys. Use Enter to open an item and Tab to reach additional actions."
+          subtitle="Use arrows to move, Enter to select and Esc to go back. Space opens card actions and pauses video. Enter on the video reveals its controls; Menu / Shift+F10 opens settings. Text fields keep normal typing."
           checked={settings.ARROW_KEY_NAVIGATION === "true"}
           onChange={(checked) =>
             void setSetting("ARROW_KEY_NAVIGATION", String(checked))

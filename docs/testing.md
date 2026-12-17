@@ -81,16 +81,24 @@ galleries and shelves, including rapid held arrows, unloaded positions, page
 boundaries, resizing and contained scrolling. Keep only the usual virtual window
 mounted. After navigating to an album and back, the same item should regain focus;
 closing details should restore the originating card. Dialogs must keep focus inside.
-Tab must still reach secondary actions. Text fields, menus, sliders, photo-viewer
-keys and player shortcuts retain their controls. While a target is loading, change
+Tab must still reach secondary actions. Space on the card's main link opens actions;
+Space on a normal button activates it. Menus/selects/sliders use the same commands
+as a pad, while text fields retain editing keys. While a target is loading, change
 source, focus another control or scroll by wheel/touch: late data must not steal
 focus. Disable the option and verify ordinary arrow-key scrolling.
 
 For controllers, check Automatic/On/Off in the same settings. Connect a standard
 mapped pad: D-pad/left stick moves, A/Cross selects, B/Circle closes the innermost
 menu/dialog before page Back, X/Square opens item actions, and Menu/Options toggles
-video playback. Check menus, selects, sliders, playback settings subpages and seeking
-on the focused timeline. Controls must wake on input and release focus before hiding.
+video playback. Enter/A on the video must reveal/focus controls without toggling
+playback. Check arrow navigation to settings, Enter/A selection, Esc/B between
+settings pages and then closing the popup, and Menu/Shift+F10 or X/Square for settings.
+Space and Menu/Options must pause from menus and sliders without selecting their
+options; subtitle text fields must still accept spaces. Seek with left/right on
+the focused timeline and leave it with up/down. Hold and release Space/Enter across
+a popup opening: no second action should occur on keyup or repeat. Controls must
+wake on input and release focus before hiding. Disable keyboard navigation and
+check the original player/photo arrow shortcuts.
 Test stick drift, held directions, single action presses, two controllers, disconnect,
 window/tab switching and disabling support. Held input must not replay on return.
 Mocked Gamepad API tests verify routing/lifecycle; real pads and console/TV browsers

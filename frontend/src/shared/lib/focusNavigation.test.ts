@@ -1,7 +1,7 @@
 import {
   focusDirection,
   gridFocusIndex,
-  ownsArrowKeys,
+  ownsKeyboardInput,
   spatialFocusTarget,
 } from "./focusNavigation";
 
@@ -28,14 +28,14 @@ it("keeps lists vertical and rejects positions outside the collection", () => {
   expect(gridFocusIndex(0, 0, 1, "down")).toBeNull();
 });
 
-it("lets directional navigation leave checkboxes while text and radio inputs retain native arrows", () => {
+it("lets directional navigation leave checkboxes and radios while text inputs retain editing keys", () => {
   const input = document.createElement("input");
   input.type = "checkbox";
-  expect(ownsArrowKeys(input)).toBe(false);
+  expect(ownsKeyboardInput(input)).toBe(false);
   input.type = "radio";
-  expect(ownsArrowKeys(input)).toBe(true);
+  expect(ownsKeyboardInput(input)).toBe(false);
   input.type = "text";
-  expect(ownsArrowKeys(input)).toBe(true);
+  expect(ownsKeyboardInput(input)).toBe(true);
 });
 
 it("leaves modified, composed and already handled keys to their owners", () => {
@@ -63,14 +63,12 @@ it.each([
   "<textarea></textarea>",
   "<select></select>",
   '<div contenteditable="true"><span></span></div>',
-  '<div role="slider"></div>',
-  '<ul role="menu"><li></li></ul>',
-  '<div data-focus-navigation="native"><button></button></div>',
+  '<div role="tree"><button></button></div>',
 ])("respects native arrows in %s", (markup) => {
   const host = document.createElement("div");
   host.innerHTML = markup;
   expect(
-    ownsArrowKeys(
+    ownsKeyboardInput(
       host.querySelector("span,li,button") ?? host.firstElementChild!,
     ),
   ).toBe(true);
@@ -97,4 +95,19 @@ it("prefers aligned destinations and never wraps around to the opposite side", (
       "left",
     ),
   ).toBeNull();
+});
+
+it("reaches a wide timeline directly above a button before a distant aligned button", () => {
+  const timeline = document.createElement("div"),
+    back = document.createElement("button");
+  expect(
+    spatialFocusTarget(
+      new DOMRect(0, 700, 48, 48),
+      [
+        { element: back, rect: new DOMRect(0, 0, 48, 48) },
+        { element: timeline, rect: new DOMRect(0, 650, 1000, 18) },
+      ],
+      "up",
+    ),
+  ).toBe(timeline);
 });

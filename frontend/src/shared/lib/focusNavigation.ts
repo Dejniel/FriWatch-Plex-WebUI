@@ -8,8 +8,8 @@ const directions: Record<string, FocusDirection> = {
 };
 const controls =
   'a[href],button,input,select,textarea,[tabindex],[contenteditable="true"]';
-const nativeKeys =
-  'input:not([type="checkbox"]):not([type="button"]):not([type="submit"]):not([type="reset"]),textarea,select,[contenteditable]:not([contenteditable="false"]),[role="slider"],[role="spinbutton"],[role="menu"],[role="listbox"],[role="combobox"],[role="tree"],[role="grid"],[role="radiogroup"],[data-focus-navigation="native"]';
+const editingKeys =
+  'input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="button"]):not([type="submit"]):not([type="reset"]),textarea,select,[contenteditable]:not([contenteditable="false"])';
 
 export function focusDirection(
   event: Pick<
@@ -35,8 +35,8 @@ export function focusDirection(
   return directions[event.key] ?? null;
 }
 
-export function ownsArrowKeys(target: Element) {
-  return Boolean(target.closest(nativeKeys));
+export function ownsKeyboardInput(target: Element) {
+  return Boolean(target.closest(`${editingKeys},[role="tree"],[role="grid"]`));
 }
 
 export function canFocus(element: HTMLElement) {
@@ -124,8 +124,11 @@ export function spatialFocusTarget(
     const gap = horizontal
       ? Math.max(origin.top - rect.bottom, rect.top - origin.bottom, 0)
       : Math.max(origin.left - rect.right, rect.left - origin.right, 0);
-    const score =
-      distance + Math.abs(cross(rect) - cross(origin)) * 2 + gap * 4;
+    // A wide timeline is aligned with any control directly below its span.
+    const crossDistance = horizontal
+      ? Math.max(rect.top - cross(origin), cross(origin) - rect.bottom, 0)
+      : Math.max(rect.left - cross(origin), cross(origin) - rect.right, 0);
+    const score = distance + crossDistance * 2 + gap * 4;
     if (score < bestScore) {
       bestScore = score;
       best = element;

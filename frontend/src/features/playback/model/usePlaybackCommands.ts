@@ -6,6 +6,7 @@ import {
   playbackBrowsePath,
 } from "./playbackNavigation";
 import type { PlaybackRuntimeController } from "./usePlaybackRuntime";
+import { useNavigationCommand } from "shared/ui/DirectionalNavigation";
 import {
   playlistReturnPath,
   type PlaylistPlaybackContext,
@@ -32,16 +33,12 @@ interface PlaybackCommandOptions {
   enabled?: boolean;
 }
 
-export function shouldIgnorePlaybackShortcut(
-  target: EventTarget | null,
-  key?: string,
-) {
+export function shouldIgnorePlaybackShortcut(target: EventTarget | null) {
   if (!(target instanceof Element)) return false;
   return Boolean(
     target.closest(
       "input, textarea, select, [role='slider'], [role='dialog'], [role='menu'], [role='listbox'], [contenteditable]:not([contenteditable='false'])",
-    ) ||
-      (key !== " " && target.closest("button, [role='button'], a[href]")),
+    ) || target.closest("button, [role='button'], a[href]"),
   );
 }
 
@@ -64,6 +61,11 @@ export function usePlaybackCommands(options: PlaybackCommandOptions) {
       sync.resume();
     } else sync.pause();
   }, []);
+  const pauseCommand = useCallback(() => {
+    if (optionsRef.current.enabled !== false) togglePlayback();
+    return true;
+  }, [togglePlayback]);
+  useNavigationCommand("playPause", pauseCommand);
   const resumePlayback = useCallback(() => {
     completedItem.current = null;
     const { runtime, sync } = optionsRef.current;
@@ -166,7 +168,6 @@ export function usePlaybackCommands(options: PlaybackCommandOptions) {
   );
 
   useEffect(() => {
-    let spacePressed = false;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (
         optionsRef.current.enabled === false ||
@@ -175,11 +176,10 @@ export function usePlaybackCommands(options: PlaybackCommandOptions) {
         event.altKey ||
         event.ctrlKey ||
         event.metaKey ||
-        shouldIgnorePlaybackShortcut(event.target, event.key)
+        shouldIgnorePlaybackShortcut(event.target)
       )
         return;
       const actions: Record<string, (() => void) | undefined> = {
-        " ": togglePlayback,
         k: togglePlayback,
         j: () => seekBy(-10),
         l: () => seekBy(10),
@@ -195,27 +195,13 @@ export function usePlaybackCommands(options: PlaybackCommandOptions) {
       const action = actions[event.key];
       if (!action) return;
       event.preventDefault();
-      if (event.key === " ") {
-        spacePressed = true;
-        event.stopPropagation();
-        if (event.repeat) return;
-      }
       action();
-    };
-    const handleKeyUp = (event: KeyboardEvent) => {
-      if (event.key !== " " || !spacePressed) return;
-      spacePressed = false;
-      event.preventDefault();
-      event.stopPropagation();
     };
 
     const surface = optionsRef.current.getSurface();
-    // Own Space before focused controls handle it, including activation on keyup.
     surface?.addEventListener("keydown", handleKeyDown, true);
-    surface?.addEventListener("keyup", handleKeyUp, true);
     return () => {
       surface?.removeEventListener("keydown", handleKeyDown, true);
-      surface?.removeEventListener("keyup", handleKeyUp, true);
     };
   }, [
     adjustVolume,
