@@ -1,3 +1,4 @@
+import { NavigationMenu as Menu } from "shared/ui/NavigationOverlay";
 import {
   AddRounded,
   LockOutlined,
@@ -13,7 +14,6 @@ import {
   CircularProgress,
   FormControlLabel,
   IconButton,
-  Menu,
   MenuItem,
   Snackbar,
   Switch,

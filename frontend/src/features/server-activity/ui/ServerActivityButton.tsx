@@ -1,3 +1,4 @@
+import { NavigationPopover as Popover } from "shared/ui/NavigationOverlay";
 import { keyframes } from "@emotion/react";
 import { GraphicEqRounded } from "@mui/icons-material";
 import {
@@ -8,7 +9,6 @@ import {
   Divider,
   IconButton,
   LinearProgress,
-  Popover,
   Tooltip,
   Typography,
 } from "@mui/material";

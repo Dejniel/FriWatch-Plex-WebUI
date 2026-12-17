@@ -1,17 +1,16 @@
+import { NavigationMenu as Menu, NavigationDrawer as Drawer } from "shared/ui/NavigationOverlay";
 import type { Theme } from "@emotion/react";
 import {
   AppBar,
   Avatar,
   Box,
   Divider,
-  Drawer,
   IconButton,
   List,
   ListItem,
   ListItemButton,
   ListItemIcon,
   ListItemText,
-  Menu,
   MenuItem,
   type SxProps,
   Typography,

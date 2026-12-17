@@ -188,6 +188,7 @@ function VideoMediaCard({
               <IconButton
                 size="small"
                 aria-label={`More actions for ${displayItem.title}`}
+                data-nav-context=""
                 aria-haspopup="menu"
                 aria-expanded={menuOpen}
                 onClick={(event) => {

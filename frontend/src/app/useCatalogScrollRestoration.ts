@@ -8,6 +8,8 @@ import {
 
 /** History positions are UI state, independent of cached server responses. */
 export function useCatalogScrollRestoration(directional = false) {
+  const directionalMode = useRef(directional);
+  directionalMode.current = directional;
   const location = useLocation();
   const navigation = useNavigationType();
   const positions = useRef(
@@ -40,8 +42,12 @@ export function useCatalogScrollRestoration(directional = false) {
       }
       window.addEventListener("blur", stopRestore, { signal: lifetime.signal });
     }
-    if (directional && changedPath && target?.focus) {
+    if (directionalMode.current && changedPath && target?.focus) {
       const restoreFocus = () => {
+        if (!directionalMode.current) {
+          stopFocusRestore();
+          return;
+        }
         const element = bookmarkedFocus(target.focus!);
         if (element && !element.closest('[aria-hidden="true"]')) {
           element.focus({ preventScroll: true });
@@ -72,9 +78,7 @@ export function useCatalogScrollRestoration(directional = false) {
       restore();
     }
     let lastScroll = window.scrollY;
-    let lastFocus = directional
-      ? focusBookmark(document.activeElement)
-      : undefined;
+    let lastFocus = focusBookmark(document.activeElement);
     const rememberFocus = () => {
       const bookmark = focusBookmark(document.activeElement);
       if (bookmark) lastFocus = bookmark;
@@ -83,7 +87,7 @@ export function useCatalogScrollRestoration(directional = false) {
       lastScroll = window.scrollY;
     };
     window.addEventListener("scroll", remember, { passive: true });
-    if (directional) document.addEventListener("focusin", rememberFocus);
+    document.addEventListener("focusin", rememberFocus);
     return () => {
       saved.set(location.key, { scroll: lastScroll, focus: lastFocus });
       window.removeEventListener("scroll", remember);
@@ -91,5 +95,5 @@ export function useCatalogScrollRestoration(directional = false) {
       stopRestore();
       document.removeEventListener("focusin", rememberFocus);
     };
-  }, [location.key, location.pathname, navigation, directional]);
+  }, [location.key, location.pathname, navigation]);
 }

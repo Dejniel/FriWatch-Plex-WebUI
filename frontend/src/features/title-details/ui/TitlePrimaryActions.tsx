@@ -1,3 +1,4 @@
+import { NavigationMenu as Menu } from "shared/ui/NavigationOverlay";
 import {
   AutoFixHighRounded,
   CheckCircleOutlineRounded,
@@ -16,7 +17,6 @@ import {
   IconButton,
   ListItemIcon,
   ListItemText,
-  Menu,
   MenuItem,
   Tooltip,
 } from "@mui/material";
@@ -278,6 +278,7 @@ export default function TitlePrimaryActions({
         <Tooltip title="More actions">
           <IconButton
             aria-label={`More actions for ${data.title}`}
+            data-nav-context=""
             aria-haspopup="menu"
             aria-expanded={Boolean(menuAnchor)}
             onClick={(event) => setMenuAnchor(event.currentTarget)}

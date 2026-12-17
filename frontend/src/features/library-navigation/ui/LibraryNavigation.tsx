@@ -1,3 +1,4 @@
+import { NavigationPopover as Popover } from "shared/ui/NavigationOverlay";
 import {
   AppsRounded,
   ArrowDropDownRounded,
@@ -13,7 +14,6 @@ import {
   ListItemButton,
   ListItemIcon,
   ListItemText,
-  Popover,
   Skeleton,
   Tooltip,
   Typography,

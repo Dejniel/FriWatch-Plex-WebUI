@@ -1,18 +1,15 @@
-import {
-  useLayoutEffect,
-  useRef,
-  type KeyboardEvent,
-  type RefObject,
-} from "react";
+import { useLayoutEffect, useRef, type RefObject } from "react";
 import {
   canFocus,
-  focusDirection,
   gridFocusIndex,
   moveFocus,
-  ownsArrowKeys,
   primaryFocus,
 } from "shared/lib/focusNavigation";
-import { useDirectionalNavigation } from "./DirectionalNavigation";
+import {
+  useDirectionalNavigation,
+  useNavigationScope,
+} from "./DirectionalNavigation";
+import { isFocusDirection } from "shared/lib/navigationCommands";
 
 /** Reveal an indexed item first, then focus its real control when it is mounted. */
 export function useDirectionalCollection({
@@ -28,7 +25,7 @@ export function useDirectionalCollection({
   identity: string;
   reveal: (index: number) => void;
 }) {
-  const enabled = useDirectionalNavigation();
+  const { enabled } = useDirectionalNavigation();
   const pending = useRef<{
     index: number;
     cancel: () => void;
@@ -46,29 +43,25 @@ export function useDirectionalCollection({
     else pending.current?.finish();
   });
 
-  return (event: KeyboardEvent<HTMLElement>) => {
-    const direction = focusDirection(event.nativeEvent);
-    const target = event.target;
+  useNavigationScope(root, (direction, { target }) => {
     const container = root.current;
     if (
       !enabled ||
-      !direction ||
+      !isFocusDirection(direction) ||
       !container ||
-      !(target instanceof HTMLElement) ||
-      ownsArrowKeys(target)
+      !(target instanceof HTMLElement)
     )
-      return;
+      return false;
     const item = target.closest<HTMLElement>("[data-nav-item]");
     if (
       item?.closest("[data-nav-collection]") !== container &&
       target !== container
     )
-      return;
-    if (item && target !== item && target !== primaryFocus(item)) return;
+      return false;
+    if (item && target !== item && target !== primaryFocus(item)) return false;
     const index = pending.current?.index ?? Number(item?.dataset.navIndex);
     const next = gridFocusIndex(index, count, columns, direction);
-    if (next === null || !Number.isFinite(next)) return;
-    event.preventDefault();
+    if (next === null || !Number.isFinite(next)) return false;
     pending.current?.cancel();
 
     const lifetime = new AbortController();
@@ -124,5 +117,6 @@ export function useDirectionalCollection({
     container.focus({ preventScroll: true });
     reveal(next);
     finish();
-  };
+    return true;
+  });
 }

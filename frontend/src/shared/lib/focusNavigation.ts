@@ -40,12 +40,28 @@ export function ownsArrowKeys(target: Element) {
 }
 
 export function canFocus(element: HTMLElement) {
+  const rect = element.getClientRects()[0];
   return (
     !element.matches(':disabled,[aria-disabled="true"]') &&
     !element.closest('[inert],[hidden],[aria-hidden="true"]') &&
     getComputedStyle(element).visibility !== "hidden" &&
-    element.getClientRects().length > 0
+    Boolean(rect && rect.width > 0 && rect.height > 0)
   );
+}
+
+/** Scroll regions remain Tab stops; directional navigation prefers their controls. */
+export function leafFocusTargets(elements: readonly HTMLElement[]) {
+  const candidates = new Set(elements),
+    containers = new Set<HTMLElement>();
+  for (const element of elements) {
+    for (
+      let parent = element.parentElement;
+      parent;
+      parent = parent.parentElement
+    )
+      if (candidates.has(parent)) containers.add(parent);
+  }
+  return elements.filter((element) => !containers.has(element));
 }
 
 export function focusableElements(root: ParentNode) {
@@ -122,8 +138,15 @@ export function activeFocusScope() {
   // MUI also uses modal roots for menus/popovers without aria-modal.
   return (
     Array.from(
-      document.querySelectorAll<HTMLElement>(
-        '.MuiModal-root,[aria-modal="true"]',
+      new Set(
+        Array.from(
+          document.querySelectorAll<HTMLElement>(
+            '.MuiModal-root,[aria-modal="true"]',
+          ),
+        ).map(
+          (element) =>
+            element.closest<HTMLElement>(".MuiModal-root") ?? element,
+        ),
       ),
     )
       .filter(canFocus)

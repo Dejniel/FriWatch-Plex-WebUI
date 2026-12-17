@@ -1,8 +1,8 @@
+import { NavigationDialog as Dialog } from "shared/ui/NavigationOverlay";
 import { overlayContainer } from "shared/lib/overlayContainer";
 import { CloseRounded } from "@mui/icons-material";
 import {
   Box,
-  Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,

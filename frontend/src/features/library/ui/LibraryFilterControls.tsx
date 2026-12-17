@@ -1,3 +1,4 @@
+import { NavigationSelect as Select } from "shared/ui/NavigationWidgets";
 import type { LibraryType, LibraryField, LibraryFilter, LibraryFieldType } from "entities/library/model";
 import type {
   LibraryFilterClause,
@@ -12,7 +13,6 @@ import {
   IconButton,
   ListItemIcon,
   MenuItem,
-  Select,
   SelectChangeEvent,
 } from "@mui/material";
 import React from "react";

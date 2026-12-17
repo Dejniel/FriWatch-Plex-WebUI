@@ -1,10 +1,10 @@
+import { NavigationSelect as Select } from "shared/ui/NavigationWidgets";
 import type { LibraryBrowseViewId } from "entities/library/model";
 import {
   Alert,
   Box,
   Button,
   MenuItem,
-  Select,
   useMediaQuery,
   useTheme,
 } from "@mui/material";

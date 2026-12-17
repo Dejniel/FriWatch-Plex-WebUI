@@ -1,3 +1,4 @@
+import { NavigationMenu as Menu } from "shared/ui/NavigationOverlay";
 import {
   MoreVertRounded,
   EditRounded,
@@ -10,7 +11,6 @@ import {
   IconButton,
   ListItemIcon,
   ListItemText,
-  Menu,
   MenuItem,
 } from "@mui/material";
 import {
@@ -87,6 +87,7 @@ function ItemMenu({ item, onOpen, renderMenuItems }: Props) {
     <>
       <IconButton
         aria-label={`Actions for ${item.title}`}
+        data-nav-context=""
         aria-haspopup="menu"
         aria-expanded={Boolean(anchor)}
         onClick={(event) => {

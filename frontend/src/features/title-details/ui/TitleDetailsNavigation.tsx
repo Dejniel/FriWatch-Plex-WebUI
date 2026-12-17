@@ -1,4 +1,5 @@
-import { Box, MenuItem, Select, Tab, Tabs } from "@mui/material";
+import { NavigationSelect as Select } from "shared/ui/NavigationWidgets";
+import { Box, MenuItem, Tab, Tabs } from "@mui/material";
 import {
   titleDetailsTabs,
   type TitleDetailsTab,

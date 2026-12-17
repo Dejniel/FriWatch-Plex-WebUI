@@ -9,6 +9,7 @@ export const defaultUserSettings: UserSettings = {
   AUTO_MATCH_TRACKS: "true",
   AUTO_NEXT_EP: "true",
   ARROW_KEY_NAVIGATION: "false",
+  GAMEPAD_NAVIGATION: "auto",
   LIBRARY_CARD_LAYOUT: "landscape",
   LIBRARY_CARD_SIZE: "40",
 };

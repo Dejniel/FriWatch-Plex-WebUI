@@ -1,10 +1,10 @@
+import { NavigationDialog as Dialog } from "shared/ui/NavigationOverlay";
 import React, { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   Alert,
   Box,
   CircularProgress,
-  Dialog,
   IconButton,
   Stack,
   Typography,
@@ -34,6 +34,7 @@ import { MediaItemMenu } from "features/media-actions/public";
 import { overlayContainer } from "shared/lib/overlayContainer";
 import { useImageLoading, imageFadeSx } from "shared/ui/useImageLoading";
 import { QueryErrorAlert } from "shared/ui/QueryErrorAlert";
+import { useNavigationScope } from "shared/ui/DirectionalNavigation";
 import type { CollectionRange } from "shared/ui/CollectionViewport";
 import { adjacentPhoto, photoIndex } from "../model/photos";
 
@@ -110,6 +111,20 @@ export function PhotoViewer({
     nextIndex: nextEntry?.[0],
     zoom,
   };
+  useNavigationScope(root, (command, input) => {
+    if (input.source !== "gamepad" || input.target !== imageViewport.current)
+      return false;
+    const current = callbacks.current;
+    if (command === "left" && current.previous) {
+      current.openAt(current.previousIndex!);
+      return true;
+    }
+    if (command === "right" && current.next) {
+      current.openAt(current.nextIndex!);
+      return true;
+    }
+    return false;
+  });
   useEffect(() => {
     setZoom(1);
   }, [id]);
@@ -261,6 +276,8 @@ export function PhotoViewer({
         >
           <Box
             ref={imageViewport}
+            tabIndex={0}
+            aria-label="Current photo"
             sx={{
               flex: 1,
               minWidth: 0,

@@ -1,5 +1,6 @@
+import { NavigationSelect as Select } from "shared/ui/NavigationWidgets";
 import type { MediaMetadata } from "entities/media/model";
-import { MenuItem, Select } from "@mui/material";
+import { MenuItem } from "@mui/material";
 import type { LibrarySort } from "@friwatch/contracts";
 import React, { SetStateAction } from "react";
 import {

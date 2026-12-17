@@ -1,7 +1,10 @@
+import { NavigationPopover as Popover } from "shared/ui/NavigationOverlay";
 import { overlayContainer } from "shared/lib/overlayContainer";
 import { SearchRounded } from "@mui/icons-material";
-import { alpha, Box, Divider, Popover, useTheme } from "@mui/material";
-import { useEffect, useState } from "react";
+import { alpha, Box, Divider, useTheme } from "@mui/material";
+import { useEffect, useLayoutEffect, useState } from "react";
+import { useDirectionalNavigation } from "shared/ui/DirectionalNavigation";
+import { focusableElements, moveFocus } from "shared/lib/focusNavigation";
 import { mediaVersionDetails } from "entities/media/model";
 import { getPlaybackQualityOptions } from "../model/playbackPresentation";
 import type { PlaybackMediaController } from "../model/usePlaybackMedia";
@@ -46,6 +49,14 @@ export default function PlaybackSettingsPopover({
 }: PlaybackSettingsPopoverProps) {
   const theme = useTheme();
   const [page, setPage] = useState(0);
+  const [options, setOptions] = useState<HTMLElement | null>(null);
+  const { inputMode } = useDirectionalNavigation();
+  useLayoutEffect(() => {
+    if (open && options && inputMode === "gamepad") {
+      const first = focusableElements(options)[0];
+      if (first) moveFocus(first);
+    }
+  }, [open, options, page, inputMode]);
   const {
     metadata,
     activeVersion,
@@ -72,6 +83,9 @@ export default function PlaybackSettingsPopover({
       open={open}
       anchorEl={anchorEl}
       onClose={onClose}
+      onNavigationBack={() =>
+        page === 0 ? onClose() : setPage(page === 4 ? 3 : 0)
+      }
       anchorOrigin={{ vertical: "top", horizontal: "center" }}
       transformOrigin={{ vertical: "bottom", horizontal: "center" }}
       slotProps={{
@@ -100,6 +114,7 @@ export default function PlaybackSettingsPopover({
           text: page === 4 ? "Find subtitles" : "Back",
         })}
       <Box
+        ref={setOptions}
         role="region"
         aria-label="Playback options"
         tabIndex={0}

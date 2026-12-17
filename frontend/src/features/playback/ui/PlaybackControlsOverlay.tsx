@@ -1,3 +1,5 @@
+import { NavigationSlider as Slider } from "shared/ui/NavigationWidgets";
+import { NavigationPopover as Popover } from "shared/ui/NavigationOverlay";
 import { overlayContainer } from "shared/lib/overlayContainer";
 import {
   ArrowBackIosNewRounded,
@@ -17,15 +19,16 @@ import {
   GlobalStyles,
   IconButton,
   Paper,
-  Popover,
-  Slider,
   Typography,
   useTheme,
 } from "@mui/material";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { VideoSeekSlider } from "react-video-seek-slider";
+import { PlaybackSeekBar } from "./PlaybackSeekBar";
+import { usePlaybackControlsVisibility } from "../model/usePlaybackControlsVisibility";
+import { useNavigationScope } from "shared/ui/DirectionalNavigation";
+import { isFocusDirection } from "shared/lib/navigationCommands";
 import "react-video-seek-slider/styles.css";
-import { type MediaMetadata, getTranscodeImageURL } from "entities/media/model";
+import { type MediaMetadata } from "entities/media/model";
 import { useUserSettings } from "features/settings/model";
 import { activePlaybackMarker } from "../model/playbackNavigation";
 import { formatPlaybackTime } from "../model/playbackPresentation";
@@ -66,8 +69,9 @@ export default function PlaybackControlsOverlay({
     null,
   );
   const [showTune, setShowTune] = useState(false);
-  const [controlElementVisible, setControlElementVisible] = useState(false);
-  const [showControls, setShowControls] = useState(true);
+  const [episodesOpen, setEpisodesOpen] = useState(false);
+  const playButtonRef = useRef<HTMLButtonElement>(null);
+  const positionRef = useRef<HTMLDivElement>(null);
   const tuneButtonRef = useRef<HTMLButtonElement | null>(null);
   const playbackBarRef = useRef<HTMLDivElement | null>(null);
   const [controlsHeight, setControlsHeight] = useState(0);
@@ -75,7 +79,46 @@ export default function PlaybackControlsOverlay({
   const { metadata, playQueue, activeVersion } = media;
   const { playing, progress, buffered, volume } = runtime;
   const volumeOpen = Boolean(volumeAnchor);
-  const controlsVisible = showControls || !playing || controlElementVisible;
+  const controls = usePlaybackControlsVisibility({
+    getSurface,
+    playing,
+    popupOpen: volumeOpen || showTune || episodesOpen,
+  });
+  const controlsVisible = controls.visible;
+  useNavigationScope(getSurface, (command, input) => {
+    if (input.source !== "gamepad") return false;
+    controls.show();
+    if (command === "back") {
+      commands.exitPlayback();
+      return true;
+    }
+    if (command === "playPause") {
+      commands.togglePlayback();
+      return true;
+    }
+    if (command === "context") {
+      setShowTune(true);
+      return true;
+    }
+    if (input.target === getSurface()) {
+      if (command === "accept") {
+        commands.togglePlayback();
+        return true;
+      }
+      if (isFocusDirection(command)) {
+        const surface = getSurface();
+        requestAnimationFrame(() => {
+          if (document.activeElement === surface)
+            (command === "up"
+              ? positionRef.current
+              : playButtonRef.current
+            )?.focus({ preventScroll: true });
+        });
+        return true;
+      }
+    }
+    return false;
+  });
 
   useLayoutEffect(() => {
     const bar = playbackBarRef.current;
@@ -90,39 +133,6 @@ export default function PlaybackControlsOverlay({
   useEffect(() => {
     if (controlsVisible) onControlsInsetChange(controlsHeight);
   }, [controlsVisible, controlsHeight, onControlsInsetChange]);
-
-  useEffect(() => {
-    setControlElementVisible(volumeOpen || showTune);
-  }, [showTune, volumeOpen]);
-
-  useEffect(() => {
-    let timeout: number;
-    const handleMouseMove = () => {
-      window.clearTimeout(timeout);
-      setShowControls(true);
-      timeout = window.setTimeout(() => setShowControls(false), 5000);
-    };
-
-    const surface = getSurface();
-    surface?.addEventListener("pointermove", handleMouseMove);
-    handleMouseMove();
-    return () => {
-      window.clearTimeout(timeout);
-      surface?.removeEventListener("pointermove", handleMouseMove);
-    };
-    // The routed playback surface remains mounted for this overlay's lifetime.
-    // oxlint-disable-next-line react/exhaustive-deps
-  }, []);
-
-  useEffect(() => {
-    if (!playing) return;
-    const surface = getSurface();
-    if (surface) surface.style.cursor = showControls ? "default" : "none";
-    return () => {
-      if (surface) surface.style.cursor = "default";
-    };
-    // oxlint-disable-next-line react/exhaustive-deps
-  }, [playing, showControls]);
 
   if (!metadata) return null;
 
@@ -289,9 +299,7 @@ export default function PlaybackControlsOverlay({
               transition: "bottom 0.5s ease",
             }}
             style={{
-              bottom: controlsVisible
-                ? 0
-                : -(controlsHeight || 200),
+              bottom: controlsVisible ? 0 : -(controlsHeight || 200),
             }}
           />
 
@@ -325,22 +333,19 @@ export default function PlaybackControlsOverlay({
               }}
             >
               <PlaybackTime value={progress} />
-              <Box sx={{ flex: 1, height: 18, position: "relative" }}>
-                <VideoSeekSlider
-                  max={duration * 1000}
-                  currentTime={progress * 1000}
-                  bufferTime={buffered * 1000}
-                  onChange={(value) => commands.seekTo(value / 1000)}
-                  getPreviewScreenUrl={(value) => {
-                    if (!activeVersion?.part.indexes) return "";
-                    return getTranscodeImageURL(
-                      `/library/parts/${activeVersion.part.id}/indexes/sd/${value}`,
-                      240,
-                      135,
-                    );
-                  }}
-                />
-              </Box>
+              <PlaybackSeekBar
+                ref={positionRef}
+                duration={duration}
+                progress={progress}
+                buffered={buffered}
+                previewPart={
+                  activeVersion?.part.indexes
+                    ? activeVersion.part.id
+                    : undefined
+                }
+                seekTo={commands.seekTo}
+                seekBy={commands.seekBy}
+              />
               <PlaybackTime value={duration - progress} />
             </Box>
 
@@ -354,6 +359,7 @@ export default function PlaybackControlsOverlay({
             >
               <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
                 <IconButton
+                  ref={playButtonRef}
                   aria-label={playing ? "Pause" : "Play"}
                   onClick={commands.togglePlayback}
                   sx={{
@@ -394,18 +400,15 @@ export default function PlaybackControlsOverlay({
                 {metadata.type === "episode" && !watch.isGuest && (
                   <EpisodeBrowser
                     item={metadata}
-                    controlElementsVisibleState={[
-                      controlElementVisible,
-                      setControlElementVisible,
-                    ]}
+                    onOpenChange={setEpisodesOpen}
                   />
                 )}
 
                 <IconButton
+                  ref={tuneButtonRef}
                   aria-label="Playback settings"
-                  onClick={(event) => {
+                  onClick={() => {
                     setShowTune((visible) => !visible);
-                    tuneButtonRef.current = event.currentTarget;
                   }}
                 >
                   <TuneRounded fontSize="small" />

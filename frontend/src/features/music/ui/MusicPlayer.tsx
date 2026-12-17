@@ -1,11 +1,11 @@
+import { NavigationDrawer as Drawer } from "shared/ui/NavigationOverlay";
+import { NavigationSlider as Slider } from "shared/ui/NavigationWidgets";
 import { useState } from "react";
 import {
   Alert,
   Box,
   Button,
-  Drawer,
   IconButton,
-  Slider,
   Snackbar,
   Stack,
   Typography,

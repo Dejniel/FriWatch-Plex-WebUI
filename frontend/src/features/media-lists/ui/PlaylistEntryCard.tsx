@@ -1,5 +1,6 @@
+import { NavigationMenu as Menu } from "shared/ui/NavigationOverlay";
 import { MoreVertRounded } from "@mui/icons-material";
-import { Box, IconButton, Menu, Typography } from "@mui/material";
+import { Box, IconButton, Typography } from "@mui/material";
 import { ActionableMediaCard } from "features/media-actions/public";
 import { TrackRow } from "features/music/public";
 import type { MediaArtworkLayout } from "entities/media/model";

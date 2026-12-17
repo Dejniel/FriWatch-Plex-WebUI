@@ -21,6 +21,8 @@ import {
   searchSuggestionTo,
 } from "../model/searchNavigation";
 import { usePlexSearch } from "../model/usePlexSearch";
+import { useNavigationScope } from "shared/ui/DirectionalNavigation";
+import { isFocusDirection } from "shared/lib/navigationCommands";
 
 interface SearchBarProps {
   enableShortcut?: boolean;
@@ -85,6 +87,47 @@ function QuickSearch({
     return () => window.removeEventListener("keydown", listener);
   }, [enableShortcut]);
   const allResults = searchPageTo(query);
+  const moveSelection = (step: number) => {
+    if (!results.length) return;
+    setSelectedIndex((current) =>
+      step > 0
+        ? current === null
+          ? 0
+          : Math.min(current + 1, results.length - 1)
+        : current === null
+          ? results.length - 1
+          : current === 0
+            ? null
+            : current - 1,
+    );
+  };
+  const openSelection = () => {
+    const selected = selectedIndex === null ? null : results[selectedIndex];
+    navigate(
+      selected
+        ? (searchSuggestionTo(location, query, selected) ?? allResults)
+        : allResults,
+    );
+    complete();
+  };
+  useNavigationScope(inputRef, (command, input) => {
+    if (input.source !== "gamepad") return false;
+    if (command === "back" && open) {
+      close();
+      return true;
+    }
+    if (command === "accept") {
+      if (query.trim()) openSelection();
+      else setAnchor(inputRef.current);
+      return true;
+    }
+    if (open && query.trim() && (command === "up" || command === "down")) {
+      moveSelection(command === "down" ? 1 : -1);
+      return true;
+    }
+    if (open && isFocusDirection(command)) setAnchor(null);
+    return false;
+  });
   return (
     <>
       <Backdrop open={open} sx={{ zIndex: 10000 }} onClick={close} />
@@ -124,29 +167,11 @@ function QuickSearch({
           }
           if (event.key === "ArrowDown" || event.key === "ArrowUp") {
             event.preventDefault();
-            if (!results.length) return;
-            setSelectedIndex((current) =>
-              event.key === "ArrowDown"
-                ? current === null
-                  ? 0
-                  : Math.min(current + 1, results.length - 1)
-                : current === null
-                  ? results.length - 1
-                  : current === 0
-                    ? null
-                    : current - 1,
-            );
+            moveSelection(event.key === "ArrowDown" ? 1 : -1);
           }
           if (event.key === "Enter" && query.trim()) {
             event.preventDefault();
-            const selected =
-              selectedIndex === null ? null : results[selectedIndex];
-            navigate(
-              selected
-                ? (searchSuggestionTo(location, query, selected) ?? allResults)
-                : allResults,
-            );
-            complete();
+            openSelection();
           }
         }}
         onChange={(event) => setQuery(event.target.value)}

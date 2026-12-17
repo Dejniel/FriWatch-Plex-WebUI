@@ -1,4 +1,13 @@
-import { Typography, Box } from "@mui/material";
+import {
+  Typography,
+  Box,
+  FormControl,
+  InputLabel,
+  MenuItem,
+  FormHelperText,
+} from "@mui/material";
+import { NavigationSelect } from "shared/ui/NavigationWidgets";
+import { gamepadMode } from "shared/lib/gamepadInput";
 import { useUserSettings } from "../model/userSettings";
 import CheckBoxOption from "./CheckBoxOption";
 
@@ -20,6 +29,28 @@ function SettingsPlayback() {
       />
 
       <Box sx={{ mt: 2, display: "flex", flexDirection: "column", gap: 2 }}>
+        <FormControl sx={{ width: "100%", maxWidth: "28rem" }}>
+          <InputLabel id="gamepad-navigation-label">
+            Controller navigation
+          </InputLabel>
+          <NavigationSelect
+            labelId="gamepad-navigation-label"
+            label="Controller navigation"
+            value={gamepadMode(settings.GAMEPAD_NAVIGATION)}
+            onChange={(event) =>
+              void setSetting("GAMEPAD_NAVIGATION", event.target.value)
+            }
+          >
+            <MenuItem value="auto">Automatic — activate when used</MenuItem>
+            <MenuItem value="on">On — keep controller focus visible</MenuItem>
+            <MenuItem value="off">Off</MenuItem>
+          </NavigationSelect>
+          <FormHelperText>
+            Use the D-pad or left stick to move, A / Cross to select, B / Circle
+            to go back and X / Square for item actions. Menu / Options pauses or
+            resumes video.
+          </FormHelperText>
+        </FormControl>
         <CheckBoxOption
           title="Arrow-key navigation"
           subtitle="Move between cards and buttons with arrow keys. Use Enter to open an item and Tab to reach additional actions."

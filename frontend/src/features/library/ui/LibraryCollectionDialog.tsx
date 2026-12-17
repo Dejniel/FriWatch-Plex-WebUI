@@ -1,7 +1,8 @@
+import { NavigationSelect as Select } from "shared/ui/NavigationWidgets";
 import type { LibrarySortDefinition } from "entities/library/model";
 import { hashKey } from "@tanstack/react-query";
 import { ShuffleRounded } from "@mui/icons-material";
-import { Box, IconButton, MenuItem, Select, Tooltip } from "@mui/material";
+import { Box, IconButton, MenuItem, Tooltip } from "@mui/material";
 import React from "react";
 import {
   getLibraryRandomSeed,

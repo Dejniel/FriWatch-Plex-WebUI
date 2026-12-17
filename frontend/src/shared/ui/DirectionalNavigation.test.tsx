@@ -4,8 +4,13 @@ import { DirectionalNavigationProvider } from "./DirectionalNavigation";
 import VirtualGrid from "./VirtualGrid";
 import AppDialog from "./AppDialog";
 import type { useVirtualGrid } from "shared/lib/useVirtualGrid";
+import { installGamepad } from "shared/lib/gamepadInput.test.fixture";
+import { NavigationMenu } from "./NavigationOverlay";
+import { NavigationSelect, NavigationSlider } from "./NavigationWidgets";
+import { MenuItem } from "@mui/material";
 
 let host: HTMLDivElement, root: Root;
+let device: ReturnType<typeof installGamepad> | undefined;
 const scroll = vi.fn();
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -32,10 +37,179 @@ beforeEach(() => {
 });
 afterEach(async () => {
   await act(async () => root.unmount());
+  device?.restore();
+  device = undefined;
   host.remove();
   scroll.mockClear();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+});
+
+const press = async (button: number) => {
+  await act(async () => {
+    device!.release();
+    device!.press(button);
+  });
+};
+
+it("activates automatic controller navigation only after input and uses the same indexed catalog", async () => {
+  device = installGamepad();
+  await act(async () => root.render(<ControllerCatalog />));
+  expect(
+    document.documentElement.dataset.directionalNavigation,
+  ).toBeUndefined();
+  button("Item 0").focus();
+  await press(13);
+  expect(document.activeElement).toBe(button("Item 3"));
+  expect(document.documentElement.dataset.navigationInput).toBe("gamepad");
+  window.dispatchEvent(new Event("pointerdown"));
+  await act(async () => {});
+  expect(
+    document.documentElement.dataset.directionalNavigation,
+  ).toBeUndefined();
+});
+
+function ControllerCatalog() {
+  return (
+    <DirectionalNavigationProvider enabled={false} gamepad="auto">
+      <CatalogContent />
+    </DirectionalNavigationProvider>
+  );
+}
+
+it("opens the selected item's menu and closes one layer before navigating back", async () => {
+  device = installGamepad();
+  const back = vi.fn(),
+    selected = vi.fn();
+  function Item() {
+    const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+    return (
+      <DirectionalNavigationProvider
+        enabled={false}
+        gamepad="auto"
+        onBack={back}
+      >
+        <div data-nav-item="">
+          <button>Movie</button>
+          <button
+            data-nav-context=""
+            onClick={(event) => setAnchor(event.currentTarget)}
+          >
+            Actions
+          </button>
+        </div>
+        <NavigationMenu
+          open={Boolean(anchor)}
+          anchorEl={anchor}
+          onClose={() => setAnchor(null)}
+        >
+          <MenuItem disabled>Unavailable</MenuItem>
+          <MenuItem onClick={selected}>First action</MenuItem>
+          <MenuItem>Second action</MenuItem>
+        </NavigationMenu>
+      </DirectionalNavigationProvider>
+    );
+  }
+  await act(async () => root.render(<Item />));
+  button("Movie").focus();
+  await press(2);
+  expect(document.querySelector('[role="menu"]')).not.toBeNull();
+  await press(13);
+  expect(document.activeElement?.textContent).toBe("Second action");
+  await press(12);
+  await press(0);
+  expect(selected).toHaveBeenCalledOnce();
+  await press(1);
+  expect(back).not.toHaveBeenCalled();
+  expect(document.activeElement).toBe(button("Movie"));
+  await press(1);
+  expect(back).toHaveBeenCalledOnce();
+});
+
+it("opens selects, changes values and operates sliders through their existing callbacks", async () => {
+  device = installGamepad();
+  const committed = vi.fn();
+  function Controls() {
+    const [choice, setChoice] = useState("one"),
+      [volume, setVolume] = useState(20);
+    return (
+      <DirectionalNavigationProvider enabled={false} gamepad="on">
+        <NavigationSelect
+          value={choice}
+          onChange={(event) => setChoice(event.target.value)}
+          inputProps={{ "aria-label": "Choice" }}
+        >
+          <MenuItem value="one">One</MenuItem>
+          <MenuItem value="two">Two</MenuItem>
+        </NavigationSelect>
+        <NavigationSlider
+          aria-label="Volume"
+          value={volume}
+          min={0}
+          max={100}
+          step={5}
+          onChange={(_event, value) => setVolume(value as number)}
+          onChangeCommitted={committed}
+        />
+      </DirectionalNavigationProvider>
+    );
+  }
+  await act(async () => root.render(<Controls />));
+  host.querySelector<HTMLElement>('[role="combobox"]')!.focus();
+  await press(0);
+  await press(13);
+  await press(0);
+  expect(host.querySelector('[role="combobox"]')?.textContent).toBe("Two");
+  host.querySelector<HTMLInputElement>('input[type="range"]')!.focus();
+  await press(15);
+  expect(host.querySelector('input[type="range"]')?.getAttribute("value")).toBe(
+    "25",
+  );
+  expect(committed).toHaveBeenCalledOnce();
+});
+
+it("disables controller polling when the preference is off", async () => {
+  device = installGamepad();
+  const action = vi.fn();
+  await act(async () =>
+    root.render(
+      <DirectionalNavigationProvider enabled={false} gamepad="off">
+        <button onClick={action}>Action</button>
+      </DirectionalNavigationProvider>,
+    ),
+  );
+  button("Action").focus();
+  await press(0);
+  expect(action).not.toHaveBeenCalled();
+  expect(device.frames.size).toBe(0);
+});
+
+it("routes controller Back through a dialog's modal root and restores its opener", async () => {
+  device = installGamepad();
+  const back = vi.fn();
+  function Details() {
+    const [open, setOpen] = useState(false);
+    return (
+      <DirectionalNavigationProvider
+        enabled={false}
+        gamepad="auto"
+        onBack={back}
+      >
+        <button onClick={() => setOpen(true)}>Open details</button>
+        <AppDialog open={open} title="Details" onClose={() => setOpen(false)}>
+          <button autoFocus>Play</button>
+        </AppDialog>
+      </DirectionalNavigationProvider>
+    );
+  }
+  await act(async () => root.render(<Details />));
+  const trigger = button("Open details");
+  trigger.focus();
+  await press(0);
+  expect(document.querySelector('[aria-modal="true"]')).not.toBeNull();
+  await press(1);
+  expect(document.activeElement).toBe(trigger);
+  expect(back).not.toHaveBeenCalled();
 });
 async function key(key: string) {
   await act(async () =>
@@ -82,6 +256,26 @@ it("moves by screen position, skips disabled controls, and is opt-in", async () 
   await key("ArrowRight");
   expect(document.activeElement).toBe(button("Three"));
   expect(scroll).toHaveBeenCalled();
+});
+
+it("moves to the next control instead of its overlapping scroll container", async () => {
+  await act(async () =>
+    root.render(
+      <DirectionalNavigationProvider enabled>
+        <div role="region" tabIndex={0} data-x="0" data-y="40">
+          <button data-x="0" data-y="0">
+            Video
+          </button>
+          <button data-x="0" data-y="40">
+            Audio
+          </button>
+        </div>
+      </DirectionalNavigationProvider>,
+    ),
+  );
+  button("Video").focus();
+  await key("ArrowDown");
+  expect(document.activeElement).toBe(button("Audio"));
 });
 
 it("starts at an on-screen card after the previous focused row was removed", async () => {
@@ -156,6 +350,20 @@ function Catalog({
   loaded?: boolean;
   identity?: string;
 }) {
+  return (
+    <DirectionalNavigationProvider enabled>
+      <CatalogContent loaded={loaded} identity={identity} />
+    </DirectionalNavigationProvider>
+  );
+}
+
+function CatalogContent({
+  loaded = true,
+  identity = "catalog",
+}: {
+  loaded?: boolean;
+  identity?: string;
+}) {
   const [row, setRow] = useState(0);
   const grid = {
     ref: () => {},
@@ -188,7 +396,7 @@ function Catalog({
     measureElement: () => {},
   } satisfies ReturnType<typeof useVirtualGrid>;
   return (
-    <DirectionalNavigationProvider enabled>
+    <>
       <button>Outside</button>
       <VirtualGrid
         grid={grid}
@@ -201,7 +409,7 @@ function Catalog({
           )
         }
       />
-    </DirectionalNavigationProvider>
+    </>
   );
 }
 

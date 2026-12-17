@@ -1,3 +1,4 @@
+import { NavigationSelect as Select } from "shared/ui/NavigationWidgets";
 import { BookmarkBorderRounded } from "@mui/icons-material";
 import {
   Alert,
@@ -6,7 +7,6 @@ import {
   CircularProgress,
   FormControlLabel,
   MenuItem,
-  Select,
   Switch,
   TextField,
   Tooltip,

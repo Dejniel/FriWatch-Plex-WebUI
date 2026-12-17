@@ -1,9 +1,9 @@
+import { NavigationSelect as Select } from "shared/ui/NavigationWidgets";
 import React, { useState } from "react";
 import {
   Box,
   IconButton,
   MenuItem,
-  Select,
   Skeleton,
   Tooltip,
 } from "@mui/material";

@@ -1,3 +1,4 @@
+import { NavigationPopover as Popover } from "shared/ui/NavigationOverlay";
 import {
   CloseRounded,
   StarOutlineRounded,
@@ -9,7 +10,6 @@ import {
   Button,
   CircularProgress,
   IconButton,
-  Popover,
   Rating,
   Typography,
 } from "@mui/material";

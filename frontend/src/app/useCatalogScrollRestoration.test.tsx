@@ -57,8 +57,14 @@ function Catalog({ delayed }: { delayed: boolean }) {
     </div>
   );
 }
-function Screen({ delayed }: { delayed: boolean }) {
-  useCatalogScrollRestoration(true);
+function Screen({
+  delayed,
+  directional = true,
+}: {
+  delayed: boolean;
+  directional?: boolean;
+}) {
+  useCatalogScrollRestoration(directional);
   const navigate = useNavigate();
   return (
     <Routes>
@@ -70,6 +76,18 @@ function Screen({ delayed }: { delayed: boolean }) {
     </Routes>
   );
 }
+
+it("does not replay history scrolling when controller input becomes active", async () => {
+  const view = (directional: boolean) => (
+    <MemoryRouter initialEntries={["/browse/music"]}>
+      <Screen delayed={false} directional={directional} />
+    </MemoryRouter>
+  );
+  await act(async () => root.render(view(false)));
+  const scrolls = vi.mocked(window.scrollTo).mock.calls.length;
+  await act(async () => root.render(view(true)));
+  expect(window.scrollTo).toHaveBeenCalledTimes(scrolls);
+});
 async function visitAndReturn() {
   await act(async () =>
     root.render(

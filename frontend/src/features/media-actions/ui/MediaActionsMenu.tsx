@@ -1,3 +1,4 @@
+import { NavigationMenu as Menu } from "shared/ui/NavigationOverlay";
 import {
   CheckCircleOutlineRounded,
   CheckCircleRounded,
@@ -11,7 +12,6 @@ import {
   Divider,
   ListItemIcon,
   ListItemText,
-  Menu,
   MenuItem,
 } from "@mui/material";
 import { isMediaWatched, type MediaItemData, type MediaMetadata } from "entities/media/model";

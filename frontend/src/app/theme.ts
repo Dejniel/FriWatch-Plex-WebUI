@@ -45,6 +45,10 @@ export const appTheme = createTheme({
   components: {
     MuiCssBaseline: {
       styleOverrides: (theme) => ({
+        'html[data-navigation-input="gamepad"] :focus': {
+          outline: `2px solid ${theme.palette.primary.main}`,
+          outlineOffset: 3,
+        },
         'html[data-directional-navigation="true"] :focus-visible': {
           outline: `2px solid ${theme.palette.primary.main}`,
           outlineOffset: 3,

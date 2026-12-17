@@ -1,3 +1,4 @@
+import { NavigationSelect as Select } from "shared/ui/NavigationWidgets";
 import {
   CheckRounded,
   DownloadRounded,
@@ -14,7 +15,6 @@ import {
   IconButton,
   InputLabel,
   MenuItem,
-  Select,
   TextField,
   Tooltip,
   Typography,

@@ -92,7 +92,7 @@ export function MediaShelf({
       setAnchor({ index, key: data[index]?.ratingKey });
     }
   };
-  const onDirectionalKey = useDirectionalCollection({
+  useDirectionalCollection({
     root,
     count: pending ? 0 : data.length,
     columns: Math.max(1, data.length),
@@ -112,8 +112,6 @@ export function MediaShelf({
       aria-busy={pending}
       tabIndex={0}
       onKeyDown={(event) => {
-        onDirectionalKey(event);
-        if (event.defaultPrevented) return;
         if (event.target !== event.currentTarget) return;
         if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
           event.preventDefault();

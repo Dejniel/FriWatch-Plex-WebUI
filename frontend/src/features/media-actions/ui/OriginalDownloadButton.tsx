@@ -1,6 +1,7 @@
+import { NavigationMenu as Menu } from "shared/ui/NavigationOverlay";
 import type { MediaMetadata } from "entities/media/model";
 import { DownloadRounded } from "@mui/icons-material";
-import { IconButton, Menu, Tooltip } from "@mui/material";
+import { IconButton, Tooltip } from "@mui/material";
 import React, { useImperativeHandle, useState } from "react";
 import { getOriginalDownloads } from "../model/downloads";
 import { renderOriginalDownloadMenuItems } from "./OriginalDownloadMenuItems";

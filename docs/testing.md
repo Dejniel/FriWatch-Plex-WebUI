@@ -86,6 +86,16 @@ keys and player shortcuts retain their controls. While a target is loading, chan
 source, focus another control or scroll by wheel/touch: late data must not steal
 focus. Disable the option and verify ordinary arrow-key scrolling.
 
+For controllers, check Automatic/On/Off in the same settings. Connect a standard
+mapped pad: D-pad/left stick moves, A/Cross selects, B/Circle closes the innermost
+menu/dialog before page Back, X/Square opens item actions, and Menu/Options toggles
+video playback. Check menus, selects, sliders, playback settings subpages and seeking
+on the focused timeline. Controls must wake on input and release focus before hiding.
+Test stick drift, held directions, single action presses, two controllers, disconnect,
+window/tab switching and disabling support. Held input must not replay on return.
+Mocked Gamepad API tests verify routing/lifecycle; real pads and console/TV browsers
+are needed to verify device mapping, permissions and on-screen text entry.
+
 Compare phone, tablet, desktop and ultrawide layouts. Check that Home exposes its
 first media row on desktop, title headers fit long metadata and expanded descriptions,
 and settings navigation stays beside its form. Track lists and album headers should

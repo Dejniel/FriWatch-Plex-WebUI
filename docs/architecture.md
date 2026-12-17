@@ -148,15 +148,26 @@ That budget shares the card typography model and resolves CSS units through the
 viewport's existing observer, so text resizing also updates virtual row heights.
 Title headers wrap columns according to available space and text size.
 
-Optional arrow-key navigation shares one focus controller across libraries. The
-shell moves between visible controls within the active modal; indexed collections
+Keyboard and Gamepad API input share semantic navigation commands. Mounted DOM
+scopes own command handlers; routing stops at the active modal. The device adapter
+owns standard-layout mapping, stick hysteresis, button edges and directional repeat.
+It selects one controller through fresh input and stops polling while unfocused or
+hidden; resuming requires fresh input. Automatic mode activates on use, while
+explicit On/Off preferences override it. No synthetic keyboard events are sent.
+The shell moves between visible controls; indexed collections
 own grid/list/shelf movement and reveal destinations through their existing
 virtualizer or pagination. Unloaded positions temporarily retain focus until the
 real control mounts. Changing source, input or focus cancels pending movement.
 No additional media state or page reads belong to navigation. Native widgets,
 photo-viewer keys and player shortcuts retain ownership of their arrows. Catalog
-history stores only scroll positions and focused item identities; dialogs retain
-MUI's focus restoration. Tab continues to expose secondary card actions.
+history stores only scroll positions and focused item identities. Shared MUI
+overlay adapters invoke existing close callbacks and retain native focus restoration;
+selects/sliders use their existing open/value callbacks. Tab continues to expose
+secondary card actions, also reachable through the controller's item-action command.
+Video controls share one activity timeout, reveal controls for controller input and
+retain focus on the surface before hiding. The timeline delegates seeking to the
+same playback commands used by keyboard shortcuts. Playback settings own Back
+between their pages; their outer overlay owns closing.
 
 `features/media-actions` owns the shared rating control, rating writes and personal
 menus for music/photos. Menus lazily read canonical metadata to list every original

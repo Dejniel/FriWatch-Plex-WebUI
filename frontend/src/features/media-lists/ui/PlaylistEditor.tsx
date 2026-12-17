@@ -1,3 +1,4 @@
+import { NavigationMenu as Menu } from "shared/ui/NavigationOverlay";
 import {
   DeleteOutlineRounded,
   EditRounded,
@@ -9,7 +10,6 @@ import {
   IconButton,
   ListItemIcon,
   ListItemText,
-  Menu,
   MenuItem,
   Stack,
   TextField,

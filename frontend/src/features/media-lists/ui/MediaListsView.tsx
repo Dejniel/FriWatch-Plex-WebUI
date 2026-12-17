@@ -1,3 +1,4 @@
+import { NavigationSelect as Select } from "shared/ui/NavigationWidgets";
 import {
   ArrowBackRounded,
   CollectionsBookmarkRounded,
@@ -11,7 +12,6 @@ import {
   Button,
   IconButton,
   MenuItem,
-  Select,
   TextField,
   Typography,
 } from "@mui/material";

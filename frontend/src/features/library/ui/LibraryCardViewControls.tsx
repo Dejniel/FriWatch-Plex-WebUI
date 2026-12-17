@@ -1,3 +1,4 @@
+import { NavigationSlider as Slider } from "shared/ui/NavigationWidgets";
 import {
   CropLandscapeRounded,
   CropPortraitRounded,
@@ -5,7 +6,6 @@ import {
 } from "@mui/icons-material";
 import {
   Box,
-  Slider,
   ToggleButton,
   ToggleButtonGroup,
   Tooltip,

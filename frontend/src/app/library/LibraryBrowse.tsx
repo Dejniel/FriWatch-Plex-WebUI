@@ -1,3 +1,4 @@
+import { NavigationSelect as Select } from "shared/ui/NavigationWidgets";
 import React from "react";
 import {
   Alert,
@@ -5,7 +6,6 @@ import {
   Button,
   ButtonGroup,
   MenuItem,
-  Select,
   Skeleton,
 } from "@mui/material";
 import { AnimatePresence } from "motion/react";

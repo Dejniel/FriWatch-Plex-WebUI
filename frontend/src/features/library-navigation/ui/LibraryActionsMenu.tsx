@@ -1,3 +1,4 @@
+import { NavigationMenu as Menu } from "shared/ui/NavigationOverlay";
 import {
   DeleteOutlineRounded,
   DriveFileMoveRounded,
@@ -17,7 +18,6 @@ import {
   Divider,
   ListItemIcon,
   ListItemText,
-  Menu,
   MenuItem,
   Snackbar,
 } from "@mui/material";

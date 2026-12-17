@@ -29,7 +29,7 @@ export default function VirtualGrid({
     ref: gridRef,
   } = grid;
   const root = useRef<HTMLDivElement>(null);
-  const onKeyDown = useDirectionalCollection({
+  useDirectionalCollection({
     root,
     count: displayCount,
     columns,
@@ -49,7 +49,6 @@ export default function VirtualGrid({
       ref={setRoot}
       tabIndex={-1}
       data-nav-collection={grid.navigationKey}
-      onKeyDown={onKeyDown}
       sx={{
         width: "100%",
         height: grid.height,

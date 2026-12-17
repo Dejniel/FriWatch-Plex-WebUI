@@ -1,3 +1,4 @@
+import { NavigationMenu as Menu } from "shared/ui/NavigationOverlay";
 import {
   EditRounded,
   LibraryMusicRounded,
@@ -18,7 +19,6 @@ import {
   ListItem,
   ListItemIcon,
   ListItemText,
-  Menu,
   MenuItem,
   Tooltip,
 } from "@mui/material";

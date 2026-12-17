@@ -1,3 +1,4 @@
+import { NavigationMenu as Menu } from "shared/ui/NavigationOverlay";
 import {
   CheckBoxOutlineBlankRounded,
   CheckBoxRounded,
@@ -14,7 +15,6 @@ import {
   IconButton,
   LinearProgress,
   ListItemIcon,
-  Menu,
   MenuItem,
   Typography,
 } from "@mui/material";
