@@ -133,7 +133,11 @@ export function DirectionalNavigationProvider({
           );
         }),
       );
-      const origin = activeElement !== scope ? activeElement : null;
+      const origin =
+        activeElement !== scope &&
+        !activeElement.hasAttribute("data-nav-collection")
+          ? activeElement
+          : null;
       const visibleContent = !origin
         ? candidates.filter((element) => {
             const rect = element.getBoundingClientRect();

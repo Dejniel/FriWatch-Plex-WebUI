@@ -1,4 +1,5 @@
 import { alpha, createTheme } from "@mui/material";
+import { NavigationSelect } from "shared/ui/NavigationWidgets";
 
 export const appTheme = createTheme({
   palette: {
@@ -43,6 +44,9 @@ export const appTheme = createTheme({
     caption: { fontSize: "0.8125rem", lineHeight: 1.5 },
   },
   components: {
+    MuiTextField: {
+      defaultProps: { slots: { select: NavigationSelect } },
+    },
     MuiCssBaseline: {
       styleOverrides: (theme) => ({
         'html[data-navigation-input="gamepad"] :focus': {

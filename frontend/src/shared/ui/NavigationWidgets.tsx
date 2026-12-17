@@ -67,6 +67,9 @@ export function NavigationSelect<Value = unknown>(
   );
 }
 
+// FormControl uses this identity to initialize filled/adorned label state.
+NavigationSelect.muiName = Select.muiName;
+
 export function NavigationSlider(
   props: Omit<SliderProps, "value" | "defaultValue"> & {
     value: number | number[];

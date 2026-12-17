@@ -2,25 +2,40 @@ import { canFocus, type FocusDirection } from "./focusNavigation";
 
 /** Composite widgets expose their options outside the ordinary Tab sequence. */
 export function navigateWidget(active: HTMLElement, direction: FocusDirection) {
+  const radio =
+    active instanceof HTMLInputElement && active.type === "radio" && active.name
+      ? active
+      : null;
   const widget = active.closest<HTMLElement>(
     '[role="menu"],[role="listbox"],[role="tablist"],[role="radiogroup"]',
   );
-  if (!widget) return false;
-  const role = widget.getAttribute("role");
+  if (!widget && !radio) return false;
+  const role = radio ? "radiogroup" : widget!.getAttribute("role");
   const vertical =
     role === "menu" ||
     role === "listbox" ||
-    widget.getAttribute("aria-orientation") === "vertical";
+    widget?.getAttribute("aria-orientation") === "vertical";
   if (
-    vertical
+    role !== "radiogroup" &&
+    (vertical
       ? direction === "left" || direction === "right"
-      : direction === "up" || direction === "down"
+      : direction === "up" || direction === "down")
   )
     return false;
-  const options = Array.from(
-    widget.querySelectorAll<HTMLElement>(
-      '[role="menuitem"],[role="menuitemcheckbox"],[role="menuitemradio"],[role="option"],[role="tab"],input[type="radio"],[role="radio"]',
-    ),
+  const options = (
+    radio
+      ? Array.from(
+          radio.ownerDocument.querySelectorAll<HTMLInputElement>(
+            'input[type="radio"]',
+          ),
+        ).filter(
+          (option) => option.name === radio.name && option.form === radio.form,
+        )
+      : Array.from(
+          widget!.querySelectorAll<HTMLElement>(
+            '[role="menuitem"],[role="menuitemcheckbox"],[role="menuitemradio"],[role="option"],[role="tab"],input[type="radio"],[role="radio"]',
+          ),
+        )
   ).filter(canFocus);
   if (!options.length) return true;
   const current = options.findIndex(

@@ -402,6 +402,31 @@ it("starts at an on-screen card after the previous focused row was removed", asy
   expect(document.activeElement).toBe(button("Visible card"));
 });
 
+it("resumes at visible controls when an interrupted virtual jump leaves focus on the collection root", async () => {
+  await act(async () =>
+    root.render(
+      <DirectionalNavigationProvider enabled>
+        <main>
+          <div
+            tabIndex={-1}
+            data-nav-collection="catalog"
+            data-x="0"
+            data-y="100000"
+          >
+            <a data-nav-primary="" href="#item" data-x="0" data-y="120">
+              Visible card
+            </a>
+          </div>
+        </main>
+      </DirectionalNavigationProvider>,
+    ),
+  );
+  host.querySelector<HTMLElement>("[data-nav-collection]")!.focus();
+  await key("ArrowDown");
+  expect(document.activeElement?.textContent).toBe("Visible card");
+  expect(document.activeElement?.tagName).toBe("A");
+});
+
 it("keeps focus inside the active modal, including popovers without aria-modal", async () => {
   await act(async () =>
     root.render(

@@ -83,7 +83,8 @@ mounted. After navigating to an album and back, the same item should regain focu
 closing details should restore the originating card. Dialogs must keep focus inside.
 Tab must still reach secondary actions. Space on the card's main link opens actions;
 Space on a normal button activates it. Menus/selects/sliders use the same commands
-as a pad, while text fields retain editing keys. While a target is loading, change
+as a pad, including selects in dialog forms; rating arrows must change the score.
+Text fields retain editing keys. While a target is loading, change
 source, focus another control or scroll by wheel/touch: late data must not steal
 focus. Disable the option and verify ordinary arrow-key scrolling.
 
