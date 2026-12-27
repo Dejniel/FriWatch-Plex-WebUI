@@ -3,28 +3,19 @@ import {
   Box,
   Button,
   LinearProgress,
-  Link,
   MenuItem,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
   TextField,
   Typography,
 } from "@mui/material";
-import { Link as RouterLink, useLocation } from "react-router-dom";
 import { useLibraries } from "entities/library/model";
-import { mediaItemTo } from "shared/lib/navigation";
 import {
-  accountName,
   type PlaybackAccount,
   type ReportFilters,
   type ReportRange,
 } from "../model/playbackReports";
 import { usePlaybackHistory } from "../model/usePlaybackReports";
 import { playbackReportError } from "../api/playbackReports";
+import { PlaybackHistoryEntries } from "./PlaybackHistoryEntries";
 
 export function PlaybackHistory({
   filters,
@@ -39,7 +30,6 @@ export function PlaybackHistory({
 }) {
   const model = usePlaybackHistory(filters, range);
   const libraries = useLibraries();
-  const location = useLocation();
   const names = new Map(
     libraries.data?.map((library) => [library.key, library.title]),
   );
@@ -83,57 +73,11 @@ export function PlaybackHistory({
           {playbackReportError(model.query.error)}
         </Alert>
       )}
-      <TableContainer>
-        <Table aria-label="Playback history" size="small">
-          <TableHead>
-            <TableRow>
-              <TableCell>Played at</TableCell>
-              <TableCell>User</TableCell>
-              <TableCell>Title</TableCell>
-              <TableCell>Library</TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {model.items.map((item) => {
-              const to = item.ratingKey
-                ? mediaItemTo(location, { ...item, ratingKey: item.ratingKey })
-                : null;
-              return (
-                <TableRow key={item.id}>
-                  <TableCell sx={{ whiteSpace: "nowrap" }}>
-                    <time
-                      dateTime={new Date(item.viewedAt * 1000).toISOString()}
-                    >
-                      {new Date(item.viewedAt * 1000).toLocaleString()}
-                    </time>
-                  </TableCell>
-                  <TableCell>{accountName(accounts, item.accountId)}</TableCell>
-                  <TableCell sx={{ minWidth: "12rem" }}>
-                    {to ? (
-                      <Link component={RouterLink} to={to}>
-                        {item.title}
-                      </Link>
-                    ) : (
-                      item.title
-                    )}
-                    {item.subtitle && (
-                      <Typography variant="body2" color="text.secondary">
-                        {item.subtitle}
-                      </Typography>
-                    )}
-                  </TableCell>
-                  <TableCell>
-                    {item.librarySectionID === undefined
-                      ? "—"
-                      : (names.get(String(item.librarySectionID)) ??
-                        `Library ${item.librarySectionID}`)}
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
-      </TableContainer>
+      <PlaybackHistoryEntries
+        items={model.items}
+        accounts={accounts}
+        libraries={names}
+      />
       {!model.items.length &&
         !model.query.isFetching &&
         !model.query.isError &&

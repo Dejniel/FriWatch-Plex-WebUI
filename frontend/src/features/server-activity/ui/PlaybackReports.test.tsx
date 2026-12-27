@@ -141,7 +141,13 @@ it("starts with user-hour statistics and drills into history with the same perio
       path.startsWith("/statistics/media"),
     ),
   ).toHaveLength(1);
-  await click("Alice");
+  await act(async () =>
+    document
+      .querySelector<HTMLButtonElement>(
+        '[aria-label="View watch history for Alice"]',
+      )!
+      .click(),
+  );
   await flush();
   expect(document.querySelector("output")?.textContent).toContain("period=7d");
   expect(document.querySelector("output")?.textContent).toContain("account=2");

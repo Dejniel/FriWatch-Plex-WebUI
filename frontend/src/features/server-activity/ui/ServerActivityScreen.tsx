@@ -34,15 +34,23 @@ export function ServerActivityScreen() {
   return (
     <Box sx={{ width: "100%", minWidth: 0 }}>
       <Typography variant="h4" component="h1" sx={{ mb: 2 }}>
-        Activity & statistics
+        Dashboard
       </Typography>
       <Tabs
         value={tab}
         onChange={(_, value: ActivityTab) => change({ tab: value })}
         variant="scrollable"
         scrollButtons="auto"
+        allowScrollButtonsMobile
         aria-label="Server activity views"
-        sx={{ mb: 3 }}
+        sx={{
+          mb: 3,
+          "& .MuiTab-root": {
+            minWidth: 0,
+            px: { xs: 1, sm: 2 },
+            fontSize: { xs: "0.8125rem", sm: "0.875rem" },
+          },
+        }}
       >
         <Tab
           id="activity-tab-statistics"
@@ -62,7 +70,7 @@ export function ServerActivityScreen() {
           id="activity-tab-now"
           aria-controls="activity-panel-now"
           value="now"
-          label="Now"
+          label="Live activity"
         />
       </Tabs>
       <Box

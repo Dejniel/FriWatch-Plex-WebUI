@@ -163,7 +163,7 @@ export function ServerActivityButton() {
           sx={{ flexShrink: 0 }}
           onClick={() => setAnchor(null)}
         >
-          View activity
+          View live activity
         </Button>
       </Popover>
     </>

@@ -134,7 +134,7 @@ playback/conversion details, missed events after reconnect/focus, and failed rea
 without losing cached entries. Confirm cancellation only for cancellable tasks;
 check changed permissions, rejected writes, profile switches during a request,
 and a failed refresh after acknowledgement without repeating the write.
-For Settings → Activity & statistics, compare hours, plays and user totals with
+For Settings → Dashboard, compare hours, plays and user totals with
 Plex Dashboard for 7/30 days, month, year and all available time. Include multiple
 devices, simultaneous users and gaps between date buckets. Check UTC boundaries,
 seconds-to-hours conversion, one aggregation resolution, and older retained data.
@@ -143,6 +143,9 @@ library filtering and title searches beyond the first native page. Changed total
 repeated pages and failed reads must offer recovery; an inaccessible report must
 not appear as zero usage. Check restricted/direct URLs, profile changes during
 reads, cached tab returns, midnight rollover and mobile/enlarged-text layouts.
+On mobile, verify section-picker navigation, title-first history entries, explicit
+user-history actions and a chart showing the whole interval without horizontal
+scrolling. Keep desktop navigation and table presentation available after resizing.
 
 For music/photo libraries, check artist → album → tracks, disc order, playback
 during navigation, queue add/remove/reorder and repeated songs. Include native

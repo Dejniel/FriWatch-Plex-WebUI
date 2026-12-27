@@ -13,6 +13,7 @@ import {
   Tooltip,
   Typography,
 } from "@mui/material";
+import { ChevronRightRounded } from "@mui/icons-material";
 import { playbackReportError } from "../api/playbackReports";
 import {
   accountName,
@@ -41,6 +42,15 @@ export function PlaybackStatistics({
     1,
     ...summary.buckets.map((bucket) => bucket.seconds),
   );
+  const ticks = timeline.length
+    ? [
+        ...new Set([
+          0,
+          Math.floor((timeline.length - 1) / 2),
+          timeline.length - 1,
+        ]),
+      ].map((index) => timeline[index])
+    : [];
   const date = (at: number) =>
     new Date(at * 1000).toLocaleDateString(undefined, {
       timeZone: "UTC",
@@ -104,13 +114,11 @@ export function PlaybackStatistics({
                 role="list"
                 aria-label="Playback hours over time"
                 sx={{
-                  display: "flex",
-                  gap: 0.75,
+                  display: "grid",
+                  gridTemplateColumns: `repeat(${timeline.length}, minmax(0, 1fr))`,
+                  gap: { xs: 0.25, sm: 0.75 },
                   alignItems: "end",
-                  minHeight: "13rem",
-                  overflowX: "auto",
-                  py: 2,
-                  mb: 3,
+                  pt: 2,
                 }}
               >
                 {timeline.map((bucket) => {
@@ -122,8 +130,10 @@ export function PlaybackStatistics({
                         tabIndex={0}
                         aria-label={label}
                         sx={{
-                          flex: "1 0 1.5rem",
+                          minWidth: 0,
+                          width: "100%",
                           maxWidth: "5rem",
+                          justifySelf: "center",
                           textAlign: "center",
                           borderRadius: 1,
                         }}
@@ -145,21 +155,41 @@ export function PlaybackStatistics({
                             }}
                           />
                         </Box>
-                        <Typography
-                          variant="caption"
-                          sx={{
-                            writingMode:
-                              timeline.length > 15 ? "vertical-rl" : undefined,
-                            height: timeline.length > 15 ? "4.5rem" : "2.5rem",
-                            mx: "auto",
-                          }}
-                        >
-                          {date(bucket.at)}
-                        </Typography>
                       </Box>
                     </Tooltip>
                   );
                 })}
+              </Box>
+              <Box
+                aria-hidden
+                sx={{
+                  display: "grid",
+                  gridTemplateColumns: `repeat(${ticks.length}, minmax(0, 1fr))`,
+                  gap: 1,
+                  mb: 3,
+                }}
+              >
+                {ticks.map((tick, index) => (
+                  <Typography
+                    key={tick.at}
+                    variant="caption"
+                    color="text.secondary"
+                    noWrap
+                    title={date(tick.at)}
+                    sx={{
+                      textAlign:
+                        ticks.length === 1
+                          ? "center"
+                          : index === 0
+                            ? "left"
+                            : index === ticks.length - 1
+                              ? "right"
+                              : "center",
+                    }}
+                  >
+                    {date(tick.at)}
+                  </Typography>
+                ))}
               </Box>
               <Typography variant="h6" component="h2">
                 Users
@@ -180,12 +210,38 @@ export function PlaybackStatistics({
                         <TableCell>
                           <Button
                             onClick={() => history(user.accountId)}
+                            aria-label={`View watch history for ${accountName(accounts, user.accountId)}`}
                             sx={{
                               textTransform: "none",
-                              justifyContent: "start",
+                              minWidth: 0,
+                              minHeight: 44,
+                              px: 0,
+                              textAlign: "left",
+                              display: "inline-flex",
+                              flexDirection: "column",
+                              alignItems: "flex-start",
+                              overflowWrap: "anywhere",
                             }}
                           >
-                            {accountName(accounts, user.accountId)}
+                            <Box
+                              component="span"
+                              sx={{ color: "text.primary", fontWeight: 600 }}
+                            >
+                              {accountName(accounts, user.accountId)}
+                            </Box>
+                            <Box
+                              component="span"
+                              sx={{
+                                display: "inline-flex",
+                                alignItems: "center",
+                                fontSize: "0.8125rem",
+                              }}
+                            >
+                              History
+                              <ChevronRightRounded
+                                sx={{ fontSize: "1rem", flexShrink: 0 }}
+                              />
+                            </Box>
                           </Button>
                         </TableCell>
                         <TableCell align="right">
