@@ -121,6 +121,9 @@ For local title IDs, distinguish 404/empty results, 401/403 and failed connectio
 retry failed reads and keep cached details only for transient failures. Global Plex
 title links should open local copies across libraries or show Discover metadata and
 Watchlist without local file actions. Include invalid IDs and profile changes during reads.
+Include browse links with literal percent signs, nested URL escapes and malformed
+filter objects. Invalid filters must not become an unfiltered read; valid empty
+results, retry and cached lists after transient failures should remain usable.
 With slow authentication and profile settings, verify that the startup spinner
 keeps animating without restarting between stages. Check profile changes during
 loading, cached settings after failure, and Retry.

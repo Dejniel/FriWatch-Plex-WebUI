@@ -1,4 +1,5 @@
 import { PlexRequestError } from "shared/api/PlexClient";
+import { PlexResponseError } from "shared/api/plexResponse";
 
 export class MediaNotFoundError extends Error {
   constructor() {
@@ -34,7 +35,9 @@ export function mediaLoadFailure(error: unknown) {
     kind: "failed" as const,
     title: "Could not load this item",
     description:
-      "The request could not be completed. Check your connection and try again.",
+      error instanceof PlexResponseError
+        ? "Plex returned an invalid response. Please try again."
+        : "The request could not be completed. Check your connection and try again.",
     retryable: true,
   };
 }

@@ -5,6 +5,7 @@ import {
   plexArray,
   plexContainer,
   plexObject,
+  plexInteger,
   PlexResponseError,
 } from "shared/api/plexResponse";
 import { getPlexTitleIdentity } from "../model/mediaIdentity";
@@ -17,6 +18,16 @@ export function readDiscoverTitleResponse(value: unknown, guid: string) {
   const resource = "Discover title";
   const container = plexContainer(value, resource);
   const rows = plexArray(container.Metadata, resource);
+  if (
+    ["size", "totalSize"].some(
+      (key) =>
+        container[key] !== undefined &&
+        plexInteger(container[key], resource) !== rows.length,
+    ) ||
+    (container.offset !== undefined &&
+      plexInteger(container.offset, resource) !== 0)
+  )
+    throw new PlexResponseError(resource);
   if (!rows.length && (container.size === 0 || container.totalSize === 0))
     throw new MediaNotFoundError();
   if (rows.length !== 1) throw new PlexResponseError(resource);

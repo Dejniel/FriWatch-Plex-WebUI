@@ -54,6 +54,10 @@ it("uses the profile account token, a bounded cancellable read, and only title f
 });
 
 it.each([
+  { MediaContainer: { size: 0, totalSize: 1, Metadata: [] } },
+  { MediaContainer: { size: 0, Metadata: [title] } },
+  { MediaContainer: { size: 1, offset: 1, Metadata: [title] } },
+  { MediaContainer: { size: "1", Metadata: [title] } },
   envelope([{ ...title, ratingKey: "other" }]),
   envelope([{ ...title, type: "show" }]),
   envelope([{ ...title, guid: "plex://movie/other" }]),

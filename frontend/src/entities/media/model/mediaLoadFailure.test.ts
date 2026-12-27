@@ -1,5 +1,14 @@
 import { PlexRequestError } from "shared/api/PlexClient";
+import { PlexResponseError } from "shared/api/plexResponse";
 import { mediaLoadFailure, MediaNotFoundError } from "./mediaLoadFailure";
+
+it("describes an invalid server response separately from a connection failure", () => {
+  expect(mediaLoadFailure(new PlexResponseError("metadata"))).toMatchObject({
+    kind: "failed",
+    retryable: true,
+    description: "Plex returned an invalid response. Please try again.",
+  });
+});
 
 it.each([new MediaNotFoundError(), new PlexRequestError(404, {})])(
   "identifies a missing item without exposing its metadata",

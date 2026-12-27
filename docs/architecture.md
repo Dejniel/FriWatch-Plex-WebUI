@@ -205,6 +205,8 @@ cached details, while confirmed removal or denied access hides them. Global Plex
 title links first resolve an accessible local copy, then use account-scoped Discover
 metadata when none exists. The shared title header presents both sources; local
 file actions and episode queries require local metadata.
+Browse dialogs decode URL state once and reject malformed paths or filters before
+reading Plex; directory failures use the same media recovery states.
 Episode browsing owns season selection/Query reads and scoped selected IDs.
 Cards, details and episodes delegate confirmed watched actions to
 `features/media-actions`: one application-level dialog/controller owns pending,
