@@ -1,10 +1,57 @@
 import axios, { type AxiosRequestConfig } from 'axios';
 import express from 'express';
 import https from 'node:https';
+import { XMLParser, XMLValidator } from 'fast-xml-parser';
 import { canManagePlexServer, CheckPlexUser, isUnrestrictedPlexAccount } from './common/plex.js';
 import { APP_VERSION } from './appVersion.js';
 
 const PLEX_TV_URL = 'https://plex.tv/api/v2';
+const libraryParser = new XMLParser({
+    ignoreAttributes: false,
+    attributeNamePrefix: '',
+    parseAttributeValue: false,
+    processEntities: false,
+    isArray: (_name, path) => path === 'MediaContainer.Server' || path === 'MediaContainer.Server.Section',
+});
+
+class SharingError extends Error {
+    constructor(message: string, readonly status = 502) {
+        super(message);
+    }
+}
+
+/** Local section keys belong to the editor; sharing writes require Plex.tv section IDs. */
+function sharingLibraryIds(data: unknown, machineIdentifier: string, keys: string[]): number[] {
+    const invalid = () => new SharingError('Plex.tv returned an invalid library sharing response. Please try again.');
+    if (typeof data !== 'string' || XMLValidator.validate(data) !== true) throw invalid();
+    const servers = libraryParser.parse(data)?.MediaContainer?.Server;
+    const matching = Array.isArray(servers)
+        ? servers.filter(server => server?.machineIdentifier === machineIdentifier)
+        : [];
+    if (matching.length !== 1)
+        throw new SharingError("Plex.tv did not return this server's libraries. Please try again.");
+
+    const sections = matching[0].Section ?? [];
+    const byKey = new Map<string, number>();
+    const cloudIds = new Set<number>();
+    for (const section of sections) {
+        const key = section?.key;
+        const id = section?.id;
+        if (
+            typeof key !== 'string' || !/^[1-9]\d*$/.test(key) ||
+            typeof id !== 'string' || !/^[1-9]\d*$/.test(id) || !Number.isSafeInteger(Number(id)) ||
+            byKey.has(key) || cloudIds.has(Number(id))
+        ) throw invalid();
+        byKey.set(key, Number(id));
+        cloudIds.add(Number(id));
+    }
+    return keys.map(key => {
+        const id = byKey.get(key);
+        if (id === undefined)
+            throw new SharingError('Plex.tv has not registered one or more selected libraries. Wait for Plex to sync the server, then try again.', 409);
+        return id;
+    });
+}
 
 interface SharingSettings {
     allowSync?: boolean;
@@ -133,6 +180,7 @@ function normalizeShare(share: PlexShare) {
 }
 
 function plexErrorMessage(error: unknown) {
+    if (error instanceof SharingError) return error.message;
     if (!axios.isAxiosError(error)) return 'Plex sharing request failed';
     const data = error.response?.data;
     if (typeof data === 'object' && data) {
@@ -146,9 +194,11 @@ function plexErrorMessage(error: unknown) {
 
 function sendPlexError(res: express.Response, error: unknown) {
     const upstreamStatus = axios.isAxiosError(error) ? error.response?.status : undefined;
-    const status = upstreamStatus && upstreamStatus >= 400 && upstreamStatus < 500
-        ? upstreamStatus
-        : 502;
+    const status = error instanceof SharingError
+        ? error.status
+        : upstreamStatus && upstreamStatus >= 400 && upstreamStatus < 500
+            ? upstreamStatus
+            : 502;
     res.status(status).send({ error: plexErrorMessage(error) });
 }
 
@@ -238,6 +288,14 @@ export function createPlexSharingRouter({
         );
     }
 
+    async function resolveLibraryIds(req: express.Request, token: string, context: { machineIdentifier: string; ids: string[] }) {
+        const response = await axios.get(
+            `https://plex.tv/api/servers/${encodeURIComponent(context.machineIdentifier)}`,
+            { headers: { ...cloudHeaders(req, token), Accept: 'application/xml' }, timeout: 10000 },
+        );
+        return sharingLibraryIds(response.data, context.machineIdentifier, context.ids);
+    }
+
     async function validatedLibraries(
         token: string,
         body: unknown,
@@ -302,12 +360,13 @@ export function createPlexSharingRouter({
         try {
             const context = await validatedLibraries(token, req.body, res);
             if (!context) return;
+            const librarySectionIds = await resolveLibraryIds(req, token, context);
             await axios.post(
                 `${PLEX_TV_URL}/shared_servers`,
                 {
                     ...(invitedId === undefined ? { invitedEmail: invitedAccount } : { invitedId }),
                     machineIdentifier: context.machineIdentifier,
-                    librarySectionIds: context.ids.map(Number),
+                    librarySectionIds,
                     settings: sharingSettings(allowDownloads),
                     skipFriendship: true,
                 },
@@ -337,10 +396,11 @@ export function createPlexSharingRouter({
             );
             if (!current) return res.status(404).send({ error: 'Share not found' });
 
+            const librarySectionIds = await resolveLibraryIds(req, token, context);
             await axios.post(
                 `${PLEX_TV_URL}/shared_servers/${id}`,
                 {
-                    librarySectionIds: context.ids.map(Number),
+                    librarySectionIds,
                     settings: sharingSettings(
                         allowDownloads,
                         current.sharingSettings,

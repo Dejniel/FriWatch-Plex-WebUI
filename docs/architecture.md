@@ -315,6 +315,9 @@ Home administration and server management are independent permissions. Home
 library access and Sharing observe the same profile/server-scoped Query resource
 and use one mutation model. Forms retain drafts across background refreshes;
 successful writes revalidate before closing, with a final session check.
+Sharing keeps local library keys in that resource; the backend resolves them to
+Plex.tv section IDs from its server directory before each create/update. Missing
+or invalid cloud mappings stop the write rather than substitute local keys.
 Managed-user name and restriction changes form one operation, with one pending
 state and revalidation even after partial failure. Membership changes also
 invalidate library access. PINs remain outside Query mutation variables.

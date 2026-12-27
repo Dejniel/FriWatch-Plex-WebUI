@@ -59,12 +59,15 @@ afterEach(async () => {
   serverQueryClient.clear();
   vi.unstubAllGlobals();
 });
-async function render(current: PlexShare | null) {
+async function render(
+  current: PlexShare | null,
+  target: typeof recipient | null = recipient,
+) {
   await act(async () =>
     root.render(
       <ShareEditor
         open
-        recipient={recipient}
+        recipient={target ?? undefined}
         share={current}
         libraries={libraries}
         onClose={vi.fn()}
@@ -79,6 +82,50 @@ async function click(label: string) {
   )!;
   await act(async () => (element as HTMLElement).click());
 }
+
+async function enterEmail(value: string) {
+  const field = document.querySelector<HTMLInputElement>('input[type="text"]')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )!.set!.call(field, value);
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  return field;
+}
+
+it("submits email invitations with the selected local library keys", async () => {
+  await render(null, null);
+  await enterEmail("  friend@example.test  ");
+  await click("Send invitation");
+  expect(createShare).toHaveBeenCalledWith(
+    {
+      invitedAccount: "friend@example.test",
+      librarySectionIds: ["1"],
+      allowDownloads: true,
+    },
+    expect.any(AbortSignal),
+  );
+  expect(saved).toHaveBeenCalledWith("Plex invitation sent.");
+});
+
+it("keeps the email draft and permits a retry after a cloud library lookup error", async () => {
+  vi.mocked(createShare).mockRejectedValueOnce(
+    new Error("Plex.tv has not registered the selected library."),
+  );
+  await render(null, null);
+  const field = await enterEmail("friend@example.test");
+  await click("Send invitation");
+  expect(document.querySelector('[role="alert"]')?.textContent).toContain(
+    "Plex.tv has not registered",
+  );
+  expect(field.value).toBe("friend@example.test");
+  expect(saved).not.toHaveBeenCalled();
+  await click("Send invitation");
+  expect(createShare).toHaveBeenCalledTimes(2);
+  expect(saved).toHaveBeenCalledWith("Plex invitation sent.");
+});
 
 it("grants selected libraries to the managed profile without asking for an email", async () => {
   await render(null);

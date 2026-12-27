@@ -246,6 +246,10 @@ server. Use mocked writes for automation. Check draft preservation on background
 refresh, partial Home edits, inline errors/retry, and profile changes during both
 the write and subsequent revalidation. Verify that Home membership changes also
 refresh library access, while PINs stay outside storage and the mutation cache.
+For Sharing, use different local library keys and Plex.tv section IDs, duplicate
+titles and reordered sections. Verify email/Home access, retained restrictions,
+fresh mappings after library changes, and no write after a missing or invalid
+cloud directory. Revoking access must not depend on that directory.
 
 For list browsing, create a collection and video/audio playlists in test Plex using
 the samples. Check their library views, search, empty states, and back links.
