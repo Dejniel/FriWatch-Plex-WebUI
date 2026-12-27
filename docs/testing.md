@@ -100,6 +100,11 @@ the focused timeline and leave it with up/down. Hold and release Space/Enter acr
 a popup opening: no second action should occur on keyup or repeat. Controls must
 wake on input and release focus before hiding. Disable keyboard navigation and
 check the original player/photo arrow shortcuts.
+Switch from mouse to keyboard on a chosen playback-settings control: focus must
+stay there or inside its nested select. In a playback-error dialog, Space must
+activate the focused recovery button while playback shortcuts are disabled.
+Select an option and immediately press Back/Esc before its menu animation ends;
+the next command must reach the remaining active overlay.
 Test stick drift, held directions, single action presses, two controllers, disconnect,
 window/tab switching and disabling support. Held input must not replay on return.
 Mocked Gamepad API tests verify routing/lifecycle; real pads and console/TV browsers

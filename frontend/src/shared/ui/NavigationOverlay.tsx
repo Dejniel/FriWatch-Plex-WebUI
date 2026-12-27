@@ -30,7 +30,15 @@ export const NavigationDrawer = forwardRef<
   const root = useOverlayBack(
     onNavigationBack ?? (() => props.onClose?.({}, "escapeKeyDown")),
   );
-  return <Drawer {...props} ref={useForkRef(root, ref)} />;
+  return (
+    <Drawer
+      {...props}
+      inert={
+        props.inert || (props.open === false && props.variant !== "permanent")
+      }
+      ref={useForkRef(root, ref)}
+    />
+  );
 });
 
 function useOverlayBack(close: () => void) {
@@ -78,7 +86,13 @@ export const NavigationDialog = forwardRef<
   const root = useOverlayBack(
     onNavigationBack ?? (() => props.onClose?.({}, "escapeKeyDown")),
   );
-  return <Dialog {...props} ref={useForkRef(root, ref)} />;
+  return (
+    <Dialog
+      {...props}
+      inert={props.inert || !props.open}
+      ref={useForkRef(root, ref)}
+    />
+  );
 });
 
 export const NavigationMenu = forwardRef<
@@ -88,7 +102,13 @@ export const NavigationMenu = forwardRef<
   const root = useOverlayBack(
     onNavigationBack ?? (() => props.onClose?.({}, "escapeKeyDown")),
   );
-  return <Menu {...props} ref={useForkRef(root, ref)} />;
+  return (
+    <Menu
+      {...props}
+      inert={props.inert || !props.open}
+      ref={useForkRef(root, ref)}
+    />
+  );
 });
 
 export const NavigationPopover = forwardRef<
@@ -98,5 +118,11 @@ export const NavigationPopover = forwardRef<
   const root = useOverlayBack(
     onNavigationBack ?? (() => props.onClose?.({}, "escapeKeyDown")),
   );
-  return <Popover {...props} ref={useForkRef(root, ref)} />;
+  return (
+    <Popover
+      {...props}
+      inert={props.inert || !props.open}
+      ref={useForkRef(root, ref)}
+    />
+  );
 });

@@ -57,6 +57,7 @@ export function NavigationSelect<Value = unknown>(
       onClose={close}
       MenuProps={{
         ...props.MenuProps,
+        inert: props.MenuProps?.inert || !open,
         ref: menuRef,
         onClose: (event, reason) => {
           close();

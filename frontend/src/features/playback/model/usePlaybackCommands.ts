@@ -62,7 +62,8 @@ export function usePlaybackCommands(options: PlaybackCommandOptions) {
     } else sync.pause();
   }, []);
   const pauseCommand = useCallback(() => {
-    if (optionsRef.current.enabled !== false) togglePlayback();
+    if (optionsRef.current.enabled === false) return false;
+    togglePlayback();
     return true;
   }, [togglePlayback]);
   useNavigationCommand("playPause", pauseCommand);

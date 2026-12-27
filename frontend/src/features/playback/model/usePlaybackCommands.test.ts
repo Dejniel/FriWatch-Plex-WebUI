@@ -183,7 +183,7 @@ describe("playback commands", () => {
   it("respects disabled shortcuts, modifiers, composition and cleanup", async () => {
     options.enabled = false;
     await render();
-    expect(key(surface, "keydown").defaultPrevented).toBe(true);
+    expect(key(surface, "keydown").defaultPrevented).toBe(false);
     key(surface, "keyup");
     options = { ...options, enabled: true };
     await render();
@@ -202,6 +202,25 @@ describe("playback commands", () => {
     expect(key(surface, "keydown").defaultPrevented).toBe(false);
     expect(key(surface, "keyup").defaultPrevented).toBe(false);
     expect(options.runtime.togglePlaying).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves Space available to recovery buttons while playback commands are disabled", async () => {
+    options.enabled = false;
+    const recovery = document.createElement("div");
+    recovery.setAttribute("role", "button");
+    recovery.tabIndex = 0;
+    const reload = vi.fn();
+    recovery.addEventListener("click", reload);
+    recovery.addEventListener("keyup", (event) => {
+      if (event.key === " " && !event.defaultPrevented) recovery.click();
+    });
+    surface.appendChild(recovery);
+    recovery.focus();
+    await render();
+    expect(key(recovery, "keydown").defaultPrevented).toBe(false);
+    expect(key(recovery, "keyup").defaultPrevented).toBe(false);
+    expect(reload).toHaveBeenCalledOnce();
+    expect(options.runtime.togglePlaying).not.toHaveBeenCalled();
   });
 
   it("advances films on completion and ends the session at the last playlist item", async () => {

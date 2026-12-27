@@ -165,8 +165,9 @@ real control mounts. Changing source, input or focus cancels pending movement.
 No additional media state or page reads belong to navigation. With keyboard
 navigation disabled, native widgets and legacy player/photo arrow shortcuts remain.
 Catalog history stores only scroll positions and focused item identities. Shared MUI
-overlay adapters invoke existing close callbacks and retain native focus restoration;
-selects/sliders use their existing open/value callbacks. The MUI theme supplies
+overlay adapters invoke existing close callbacks and retain native focus restoration.
+Closing overlays become inert immediately while their exit animation finishes.
+Selects/sliders use their existing open/value callbacks. The MUI theme supplies
 the same Select adapter to TextField forms; native radio groups retain selection
 when focus moves. Tab continues to expose
 secondary card actions, also reachable through the controller's item-action command.

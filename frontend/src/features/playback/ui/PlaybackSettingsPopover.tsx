@@ -4,7 +4,11 @@ import { SearchRounded } from "@mui/icons-material";
 import { alpha, Box, Divider, useTheme } from "@mui/material";
 import { useEffect, useLayoutEffect, useState } from "react";
 import { useDirectionalNavigation } from "shared/ui/DirectionalNavigation";
-import { focusableElements, moveFocus } from "shared/lib/focusNavigation";
+import {
+  activeFocusScope,
+  focusableElements,
+  moveFocus,
+} from "shared/lib/focusNavigation";
 import { mediaVersionDetails } from "entities/media/model";
 import { getPlaybackQualityOptions } from "../model/playbackPresentation";
 import type { PlaybackMediaController } from "../model/usePlaybackMedia";
@@ -53,6 +57,11 @@ export default function PlaybackSettingsPopover({
   const { inputMode, active: navigationActive } = useDirectionalNavigation();
   useLayoutEffect(() => {
     if (open && options && navigationActive && inputMode !== "pointer") {
+      if (
+        !activeFocusScope().contains(options) ||
+        options.contains(document.activeElement)
+      )
+        return;
       const first = focusableElements(options)[0];
       if (first) moveFocus(first);
     }
