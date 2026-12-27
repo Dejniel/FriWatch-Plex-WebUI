@@ -306,6 +306,15 @@ History is scoped to the current session, shown only on the activity page, and
 cleared on reload/profile change. Cancellation rechecks the captured session and
 Plex's current cancellability; an accepted cancellation and a later read failure
 remain separate outcomes.
+Settings hosts the activity feature's single screen: statistics and watch history
+share URL period/user filters, while the top bar opens its current-activity tab.
+Profile/server-scoped Query reads own PMS accounts, media statistics and history;
+administration permissions gate report mounting. Statistics sum native seconds
+at one requested resolution, without combining overlapping rollups. History keeps
+native source offsets and a fixed time boundary, checks totals/page boundaries,
+and follows further pages for title searches. Historical rows are independent of
+current media metadata. No playback-history database or second activity monitor
+is maintained by FriWatch.
 
 Plex Home membership and permissions come from Plex's Home API, using the active
 profile's account token. Settings observes one native Query resource and revalidates

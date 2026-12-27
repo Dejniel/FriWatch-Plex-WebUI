@@ -68,7 +68,11 @@ beforeEach(async () => {
   vi.resetAllMocks();
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   serverQueryClient.clear();
-  useActivityState.setState({ context: null, connection: "connecting", history: [] });
+  useActivityState.setState({
+    context: null,
+    connection: "connecting",
+    history: [],
+  });
   AuthStorage.saveActiveSession({
     profile: null,
     accountToken: "account",
@@ -104,10 +108,13 @@ beforeEach(async () => {
   await act(async () =>
     root.render(
       <StrictMode>
-        <MemoryRouter initialEntries={["/activity"]}>
+        <MemoryRouter initialEntries={["/settings/activity?tab=now"]}>
           <ServerActivityButton />
           <Routes>
-            <Route path="/activity" element={<ServerActivityScreen />} />
+            <Route
+              path="/settings/activity"
+              element={<ServerActivityScreen />}
+            />
           </Routes>
         </MemoryRouter>
       </StrictMode>,
@@ -170,7 +177,9 @@ it("shares one read per resource and keeps history and actions out of the bar pr
   expect(
     document.querySelector('[aria-label="Recent activity"]')?.textContent,
   ).toContain("Ended");
-  expect(preview().querySelector('a[href="/activity"]')).not.toBeNull();
+  expect(
+    preview().querySelector('a[href="/settings/activity?tab=now"]'),
+  ).not.toBeNull();
 });
 
 it("waits for a cancellation acknowledgement and does not retry a write when the refresh fails", async () => {

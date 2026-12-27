@@ -158,7 +158,7 @@ export function ServerActivityButton() {
         <Divider sx={{ mt: 1, mb: 1.5 }} />
         <Button
           component={Link}
-          to="/activity"
+          to="/settings/activity?tab=now"
           fullWidth
           sx={{ flexShrink: 0 }}
           onClick={() => setAnchor(null)}

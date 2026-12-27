@@ -1,5 +1,5 @@
 import { Box } from "@mui/material";
-import { Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes } from "react-router-dom";
 import AppBar from "./shell/AppBar";
 import { HomeScreen } from "features/home/public";
 import { CatalogItemScreen } from "features/library/public";
@@ -13,7 +13,6 @@ import { SearchScreen } from "features/search/public";
 import { SettingsScreen } from "features/settings/public";
 import { PlaybackScreen } from "features/playback/public";
 import { WaitingRoomScreen } from "features/watch-together/public";
-import { ServerActivityScreen } from "features/server-activity/routes";
 
 export default function AppRoutes() {
   return (
@@ -40,7 +39,10 @@ export default function AppRoutes() {
           <Route path="/search/:query?" element={<SearchScreen />} />
           <Route path="/sync/waitingroom" element={<WaitingRoomScreen />} />
           <Route path="/settings/*" element={<SettingsScreen />} />
-          <Route path="/activity" element={<ServerActivityScreen />} />
+          <Route
+            path="/activity"
+            element={<Navigate to="/settings/activity?tab=now" replace />}
+          />
         </Routes>
       </Box>
       <MusicPlayer />

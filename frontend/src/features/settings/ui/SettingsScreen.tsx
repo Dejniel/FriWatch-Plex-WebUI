@@ -8,6 +8,7 @@ import SettingsSharing from "./SettingsSharing";
 import SettingsLibrariesAdmin from "./SettingsLibrariesAdmin";
 import SettingsServer from "./SettingsServer";
 import { useCanManageServer } from "features/session/public";
+import { ServerActivityScreen } from "features/server-activity/public";
 import { CONTENT_COLUMN_WIDTH, PAGE_GUTTER } from "shared/ui/layout";
 
 function SettingsScreen() {
@@ -20,7 +21,10 @@ function SettingsScreen() {
         maxWidth: CONTENT_COLUMN_WIDTH,
         mx: "auto",
         display: "grid",
-        gridTemplateColumns: { xs: "minmax(0, 1fr)", md: "240px minmax(0, 1fr)" },
+        gridTemplateColumns: {
+          xs: "minmax(0, 1fr)",
+          md: "240px minmax(0, 1fr)",
+        },
         alignItems: "start",
         gap: { xs: 2, md: 3 },
         pt: "88px",
@@ -49,6 +53,10 @@ function SettingsScreen() {
             <SettingsItem title="Plex server" link="/settings/server" />
             <SettingsItem title="Libraries" link="/settings/manage-libraries" />
             <SettingsItem title="Sharing" link="/settings/sharing" />
+            <SettingsItem
+              title="Activity & statistics"
+              link="/settings/activity"
+            />
           </>
         )}
       </Box>
@@ -72,6 +80,7 @@ function SettingsScreen() {
           <Route path="/plex-home" element={<SettingsPlexHome />} />
           <Route path="/sharing" element={<SettingsSharing />} />
           <Route path="/server" element={<SettingsServer />} />
+          <Route path="/activity" element={<ServerActivityScreen />} />
           <Route
             path="/manage-libraries"
             element={<SettingsLibrariesAdmin />}
