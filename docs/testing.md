@@ -76,8 +76,8 @@ related titles must remain reachable by buttons, keyboard and swipe. Resizing or
 metadata refresh keeps the current item visible; changing titles starts at the
 first page. Already-supplied shelf data must not trigger another metadata read.
 
-Enable **Settings → Playback → Arrow-key navigation**. Check cards, detailed rows,
-galleries and shelves, including rapid held arrows, unloaded positions, page
+Arrow-key navigation is enabled by default in **Settings → Playback**. Check cards,
+detailed rows, galleries and shelves, including rapid held arrows, unloaded positions, page
 boundaries, resizing and contained scrolling. Keep only the usual virtual window
 mounted. After navigating to an album and back, the same item should regain focus;
 closing details should restore the originating card. Dialogs must keep focus inside.

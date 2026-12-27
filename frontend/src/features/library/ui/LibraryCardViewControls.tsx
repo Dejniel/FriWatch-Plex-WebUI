@@ -22,7 +22,7 @@ export type LibraryCardView = Omit<ReturnType<typeof useLibraryCardView>, "layou
 export function useLibraryCardView() {
   const { settings, setSetting } = useUserSettings();
   const layout: LibraryCardLayout =
-    settings.LIBRARY_CARD_LAYOUT === "poster" ? "poster" : "landscape";
+    settings.LIBRARY_CARD_LAYOUT === "landscape" ? "landscape" : "poster";
   const storedSize = normalizeCardSize(settings.LIBRARY_CARD_SIZE);
   const [draftSize, setDraftSize] = React.useState<number | null>(null);
 

@@ -141,7 +141,7 @@ function LibraryBrowse() {
   const page =
     availableViews.find((view) => view === requestedPage) ||
     availableViews.find((view) => view === storedPage) ||
-    availableViews[0];
+    "browse";
   const setPage = (nextPage: BrowsePages) => {
     if (nextPage === "recommendations" || nextPage === "browse")
       localStorage.setItem("browsePage", nextPage);
