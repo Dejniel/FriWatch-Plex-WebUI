@@ -5,7 +5,7 @@
   "main": "dist/index.js",
   "dependencies": {
     "@friwatch/contracts": "file:../contracts",
-    "axios": "^1.21.0",
+    "axios": "^1.23.0",
     "express": "^5.3.0",
     "fast-xml-parser": "^5.12.1",
     "socket.io": "^4.8.4",
