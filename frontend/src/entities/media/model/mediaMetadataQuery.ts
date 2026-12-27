@@ -1,6 +1,11 @@
 import { queryOptions, type QueryKey } from "@tanstack/react-query";
-import { getMediaMetadata, getMediaChildren, getMediaByGuid } from "../api/media";
+import {
+  getMediaMetadata,
+  getMediaChildren,
+  getMediaByGuid,
+} from "../api/media";
 import type { MediaScope } from "./mediaChanges";
+import { getDiscoverTitle } from "../api/mediaDiscover";
 
 export const mediaMetadataQueryKey = (scope: MediaScope, id: string) =>
   ["media", scope.serverId, scope.profileKey, id] as const;
@@ -27,6 +32,12 @@ export const mediaGuidQueryOptions = (scope: MediaScope, guid: string) =>
   queryOptions({
     queryKey: ["media-guid", scope.serverId, scope.profileKey, guid] as const,
     queryFn: ({ signal }) => getMediaByGuid(guid, signal),
+  });
+
+export const discoverTitleQueryOptions = (profileKey: string, guid: string) =>
+  queryOptions({
+    queryKey: ["discover-title", profileKey, guid] as const,
+    queryFn: ({ signal }) => getDiscoverTitle(guid, signal),
   });
 
 export function readMediaQueryKey(key: QueryKey) {

@@ -199,6 +199,12 @@ features/library/
 `features/title-details` follows the same boundary for title metadata, extra selection,
 reviews, downloads, and the details dialog. Review entry points share one Plex
 editor and a profile-scoped Query resource; confirmed saves update its readers.
+Unknown routes render a shared recovery view, also within settings. Missing media,
+access refusal and failed reads remain distinct; transient refresh failures retain
+cached details, while confirmed removal or denied access hides them. Global Plex
+title links first resolve an accessible local copy, then use account-scoped Discover
+metadata when none exists. The shared title header presents both sources; local
+file actions and episode queries require local metadata.
 Episode browsing owns season selection/Query reads and scoped selected IDs.
 Cards, details and episodes delegate confirmed watched actions to
 `features/media-actions`: one application-level dialog/controller owns pending,

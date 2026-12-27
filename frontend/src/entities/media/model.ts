@@ -70,6 +70,7 @@ export {
   mediaMetadataQueryOptions,
   mediaChildrenQueryOptions,
   mediaGuidQueryOptions,
+  discoverTitleQueryOptions,
 } from "./model/mediaMetadataQuery";
 export { applyMediaDetailsChanges } from "./model/mediaDetailsSync";
 export { applyMediaMetadataChanges } from "./model/mediaMetadataSync";
@@ -107,7 +108,9 @@ export type {
 } from "./model/mediaAvailability";
 export { getPlexTitleIdentity } from "./model/mediaIdentity";
 export type { DiscoverTitle } from "./model/mediaIdentity";
+export { MediaNotFoundError, mediaLoadFailure } from "./model/mediaLoadFailure";
 export { readDiscoverTitle } from "./api/mediaTitle";
+export { getDiscoverTitle } from "./api/mediaDiscover";
 export { useMediaAvailability } from "./model/useMediaAvailability";
 export { applyAvailabilityChanges } from "./model/availabilitySync";
 export { availabilityQueryOptions } from "./model/availabilityQuery";

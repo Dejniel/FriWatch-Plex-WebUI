@@ -115,6 +115,12 @@ minimum/maximum card sizes. Verify readable captions, separated virtual rows,
 dialog scrolling and shared card sizing between Home and libraries.
 Include root text sizes of 32 and 36 px without resizing the window; virtual rows
 must retain room for captions and playlist positions, including after navigation.
+Check unknown top-level/settings addresses and unavailable libraries for a recovery
+view, including direct entry, Back and Home. `/settings` should open Account.
+For local title IDs, distinguish 404/empty results, 401/403 and failed connections;
+retry failed reads and keep cached details only for transient failures. Global Plex
+title links should open local copies across libraries or show Discover metadata and
+Watchlist without local file actions. Include invalid IDs and profile changes during reads.
 With slow authentication and profile settings, verify that the startup spinner
 keeps animating without restarting between stages. Check profile changes during
 loading, cached settings after failure, and Retry.

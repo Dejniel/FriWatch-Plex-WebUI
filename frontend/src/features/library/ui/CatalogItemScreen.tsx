@@ -17,6 +17,7 @@ import {
   mediaMetadataQueryOptions,
   getTranscodeImageURL,
   mediaArtworkPath,
+  mediaLoadFailure,
 } from "entities/media/model";
 import { serverQueryClient } from "shared/api/queryClient";
 import { durationToText } from "shared/lib/duration";
@@ -29,6 +30,7 @@ import { useLibraryCardView } from "./LibraryCardViewControls";
 import { musicChildrenQuery } from "../model/libraryQuery";
 import { QueryErrorAlert } from "shared/ui/QueryErrorAlert";
 import { CONTENT_COLUMN_WIDTH, PAGE_GUTTER } from "shared/ui/layout";
+import { ContentState } from "shared/ui/ContentState";
 
 export default function CatalogItemScreen() {
   const { libraryID = "", itemID = "" } = useParams();
@@ -38,26 +40,53 @@ export default function CatalogItemScreen() {
     serverQueryClient,
   );
   const libraries = useLibraries();
-  const library = libraries.data?.find((entry) => entry.key === libraryID);
   const location = useLocation();
   const navigate = useNavigate();
   const [description, setDescription] = useState(false);
   const cardView = useLibraryCardView();
-  const item = metadata.data;
-  const query = musicChildrenQuery(scope.profileKey, Number(libraryID), item);
+  const failure = metadata.isError ? mediaLoadFailure(metadata.error) : null;
+  const item =
+    !failure || failure.kind === "failed" ? metadata.data : undefined;
+  const sectionId = String(item?.librarySectionID ?? libraryID);
+  const library = libraries.data?.find((entry) => entry.key === sectionId);
+  const query = musicChildrenQuery(scope.profileKey, Number(sectionId), item);
   const count =
     item?.type === "artist"
       ? item.childCount
       : (item?.leafCount ?? item?.childCount);
   const artwork = item && mediaArtworkPath(item, "square");
-  const root = `/browse/${libraryID}?view=browse`;
+  const root = `/browse/${sectionId}?view=browse`;
   const parent =
     item?.parentRatingKey &&
     catalogItemTo(location, {
       ratingKey: item.parentRatingKey,
       type: item.type === "album" ? "artist" : "photoalbum",
-      librarySectionID: Number(libraryID),
+      librarySectionID: Number(sectionId),
     });
+  if (failure && !item)
+    return (
+      <Box sx={{ pt: "88px", px: PAGE_GUTTER }}>
+        <ContentState
+          title={failure.title}
+          description={failure.description}
+          actions={
+            <>
+              <Button component={Link} to={root}>
+                Back to library
+              </Button>
+              {failure.retryable && (
+                <Button
+                  onClick={() => void metadata.refetch()}
+                  variant="contained"
+                >
+                  Retry
+                </Button>
+              )}
+            </>
+          }
+        />
+      </Box>
+    );
   return (
     <Box
       sx={{
@@ -90,14 +119,13 @@ export default function CatalogItemScreen() {
         </Breadcrumbs>
       </Stack>
       <QueryErrorAlert
-        error={metadata.error}
+        error={failure ? { message: failure.description } : null}
         hasData={Boolean(item)}
         onRetry={metadata.refetch}
       />
       {metadata.isPending ? (
         <CircularProgress />
-      ) : metadata.error && !item ? null : item &&
-        ["artist", "album", "photoalbum"].includes(item.type) ? (
+      ) : item && ["artist", "album", "photoalbum"].includes(item.type) ? (
         <>
           <Stack
             direction={{ xs: "column", sm: "row" }}
@@ -182,7 +210,7 @@ export default function CatalogItemScreen() {
           ) : item.type === "photoalbum" ? (
             <PhotoAlbumBrowse
               key={itemID}
-              libraryID={libraryID}
+              libraryID={sectionId}
               parentId={itemID}
               cardView={cardView}
             />

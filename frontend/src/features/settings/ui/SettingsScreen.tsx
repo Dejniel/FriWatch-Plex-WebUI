@@ -11,6 +11,7 @@ import { useCanManageServer } from "features/session/public";
 import { ServerActivityScreen } from "features/server-activity/public";
 import { CONTENT_COLUMN_WIDTH, PAGE_GUTTER } from "shared/ui/layout";
 import { SettingsNavigation } from "./SettingsNavigation";
+import { NotFoundState } from "shared/ui/NotFoundState";
 
 function SettingsScreen() {
   const canManageServer = useCanManageServer();
@@ -49,6 +50,7 @@ function SettingsScreen() {
         }}
       >
         <Routes>
+          <Route index element={<Navigate to="/settings/account" replace />} />
           <Route path="/info" element={<SettingsInfo />} />
           <Route path="/account" element={<SettingsAccount />} />
           <Route path="/plex-home" element={<SettingsPlexHome />} />
@@ -69,6 +71,7 @@ function SettingsScreen() {
             path="/experience-libraries"
             element={<Navigate to="/settings/manage-libraries" replace />}
           />
+          <Route path="*" element={<NotFoundState />} />
         </Routes>
       </Box>
     </Box>

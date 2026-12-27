@@ -9,6 +9,8 @@ import {
 } from "./mediaMetadata";
 import { PlexResponseError } from "shared/api/plexResponse";
 import type { PlexClient } from "shared/api/PlexClient";
+import { MediaNotFoundError } from "../model/mediaLoadFailure";
+import { isLocalMediaMatch } from "../model/mediaAvailability";
 
 async function getMediaContainer(path: string, signal?: AbortSignal) {
   return readMediaContainer(await plexClient.get<unknown>(path, signal));
@@ -59,7 +61,7 @@ export async function getMediaMetadata(
   const item = container.Metadata.length
     ? readMediaMetadata(container.Metadata[0], id)
     : container.Directory.map(readDirectoryMetadata).find(Boolean);
-  if (!item) throw new Error("This item is no longer available in Plex.");
+  if (!item) throw new MediaNotFoundError();
   if (item.ratingKey !== id) throw new PlexResponseError("media metadata");
   return item;
 }
@@ -91,15 +93,16 @@ export async function getMediaByGuid(
   const container = await getMediaContainer(
     `/library/all?${queryBuilder({
       guid,
-      includeExternalMedia: 1,
+      includeExternalMedia: 0,
       includeMeta: 1,
       includeMarkerCounts: 1,
       includeRelated: 1,
     })}`,
     signal,
   );
-  const metadata = container.Metadata.length
-    ? readMediaMetadata(container.Metadata[0])
-    : null;
-  return metadata?.guid === guid ? metadata : null;
+  return (
+    container.Metadata.map((row) => readMediaMetadata(row)).find(
+      (item) => item.guid === guid && isLocalMediaMatch(item),
+    ) ?? null
+  );
 }

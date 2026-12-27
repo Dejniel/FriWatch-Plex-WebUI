@@ -6,6 +6,7 @@ import {
   getMediaMetadata,
   getMediaChildren,
   getMediaByGuid,
+  getDiscoverTitle,
   mediaChildrenQueryOptions,
   mediaMetadataQueryOptions,
   applyMediaDetailsChanges,
@@ -13,12 +14,16 @@ import {
 import { serverQueryClient as client } from "shared/api/queryClient";
 import { useAuthSession } from "features/session/model";
 import { useTitleDetailsData } from "./useTitleDetailsData";
+import { PlexRequestError } from "shared/api/PlexClient";
 
 vi.mock("entities/media/api/media", async (original) => ({
   ...(await original<typeof import("entities/media/api/media")>()),
   getMediaMetadata: vi.fn(),
   getMediaChildren: vi.fn(),
   getMediaByGuid: vi.fn(),
+}));
+vi.mock("entities/media/api/mediaDiscover", () => ({
+  getDiscoverTitle: vi.fn(),
 }));
 let scope = { serverId: "server", profileKey: "owner" };
 vi.mock("features/session/model", async (original) => ({
@@ -256,6 +261,115 @@ it("keeps cached title details visible when a background metadata refresh fails"
     });
   });
   expect(state.data).toEqual(show);
-  expect(state.loadError).toBeNull();
+  expect(state.failure).toBeNull();
   expect(state.loading).toBe(false);
+  expect(state.refreshError).not.toBeNull();
+});
+
+const discovered = {
+  ratingKey: "one",
+  guid: "plex://movie/one",
+  type: "movie" as const,
+  title: "Cloud title",
+};
+
+it("shows Discover metadata only after confirming that no local copy is available", async () => {
+  vi.mocked(getMediaByGuid).mockResolvedValue(null);
+  vi.mocked(getDiscoverTitle).mockResolvedValue(discovered);
+  await render(<Harness id={null} guid={discovered.guid} />);
+  expect(state.discoverTitle).toEqual(discovered);
+  expect(state.data).toBeUndefined();
+  expect(state.failure).toBeNull();
+  expect(state.loading).toBe(false);
+  expect(getMediaChildren).not.toHaveBeenCalled();
+  expect(getMediaMetadata).not.toHaveBeenCalled();
+});
+
+it("does not turn a failed local lookup into a claim that the title is absent", async () => {
+  vi.mocked(getMediaByGuid).mockRejectedValue(new Error("offline"));
+  await render(<Harness id={null} guid={discovered.guid} />);
+  expect(state.failure).toMatchObject({ kind: "failed", retryable: true });
+  expect(getDiscoverTitle).not.toHaveBeenCalled();
+  vi.mocked(getMediaByGuid).mockResolvedValue(null);
+  vi.mocked(getDiscoverTitle).mockResolvedValue(discovered);
+  await act(async () => {
+    await state.retry();
+  });
+  expect(state.failure).toBeNull();
+  expect(state.discoverTitle).toEqual(discovered);
+});
+
+it.each([404, 403, 503])(
+  "reports local metadata failures (%i) without guessing a cloud identity",
+  async (status) => {
+    vi.mocked(getMediaMetadata).mockRejectedValue(
+      new PlexRequestError(status, {}),
+    );
+    await render(<Harness id="gone" guid={discovered.guid} />);
+    expect(state.failure?.kind).toBe(
+      status === 404 ? "missing" : status === 403 ? "denied" : "failed",
+    );
+    expect(state.loading).toBe(false);
+    expect(getDiscoverTitle).not.toHaveBeenCalled();
+    expect(getMediaByGuid).not.toHaveBeenCalled();
+  },
+);
+
+it.each([404, 403])(
+  "hides cached metadata after Plex confirms its removal or denies access (%i)",
+  async (status) => {
+    await render(<Harness />);
+    vi.mocked(getMediaMetadata).mockRejectedValue(
+      new PlexRequestError(status, {}),
+    );
+    await act(async () => {
+      await client.invalidateQueries({
+        queryKey: mediaMetadataQueryOptions(scope, "show").queryKey,
+        exact: true,
+      });
+    });
+    expect(state.data).toBeUndefined();
+    expect(state.failure).not.toBeNull();
+    expect(state.episodeBrowser.episodes).toEqual([]);
+  },
+);
+
+it.each(["", "not-a-plex-guid"])(
+  "does not leave an invalid global identity (%s) loading forever",
+  async (guid) => {
+    await render(<Harness id={null} guid={guid} />);
+    expect(state.failure?.kind).toBe("missing");
+    expect(state.loading).toBe(false);
+    expect(getMediaByGuid).not.toHaveBeenCalled();
+    expect(getDiscoverTitle).not.toHaveBeenCalled();
+  },
+);
+
+it("treats an empty local identifier as unavailable without a request", async () => {
+  await render(<Harness id="" />);
+  expect(state.failure?.kind).toBe("missing");
+  expect(state.loading).toBe(false);
+  expect(getMediaMetadata).not.toHaveBeenCalled();
+});
+
+it("cancels a pending Discover read and ignores its result after switching profiles", async () => {
+  let finish!: (value: typeof discovered) => void;
+  vi.mocked(getMediaByGuid).mockResolvedValue(null);
+  vi.mocked(getDiscoverTitle).mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
+  await render(<Harness id={null} guid={discovered.guid} />);
+  const signal = vi.mocked(getDiscoverTitle).mock.calls[0][1]!;
+  scope = { ...scope, profileKey: "guest" };
+  vi.mocked(getDiscoverTitle).mockResolvedValue({
+    ...discovered,
+    title: "Guest title",
+  });
+  await render(<Harness id={null} guid={discovered.guid} />);
+  expect(signal.aborted).toBe(true);
+  await act(async () => finish(discovered));
+  expect(state.discoverTitle?.title).toBe("Guest title");
 });

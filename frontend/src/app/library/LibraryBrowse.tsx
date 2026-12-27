@@ -21,6 +21,7 @@ import { MediaListsView } from "features/media-lists/routes";
 import { BrowseRecommendations, BrowseLibrary } from "features/library/public";
 import { libraryViewTo } from "shared/lib/navigation";
 import { PAGE_GUTTER } from "shared/ui/layout";
+import { NotFoundState } from "shared/ui/NotFoundState";
 import {
   libraryViews,
   useLibraries,
@@ -198,6 +199,16 @@ function LibraryBrowse() {
       >
         {libraries.error.message}
       </Alert>
+    );
+
+  if (!library)
+    return (
+      <Box sx={{ pt: "88px", px: PAGE_GUTTER, width: "100%" }}>
+        <NotFoundState
+          title="Library unavailable"
+          description="This library is no longer available on this server or to the active profile."
+        />
+      </Box>
     );
 
   return (

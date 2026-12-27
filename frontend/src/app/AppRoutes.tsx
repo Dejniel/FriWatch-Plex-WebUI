@@ -13,6 +13,8 @@ import { SearchScreen } from "features/search/public";
 import { SettingsScreen } from "features/settings/public";
 import { PlaybackScreen } from "features/playback/public";
 import { WaitingRoomScreen } from "features/watch-together/public";
+import { NotFoundState } from "shared/ui/NotFoundState";
+import { PAGE_GUTTER } from "shared/ui/layout";
 
 export default function AppRoutes() {
   return (
@@ -42,6 +44,14 @@ export default function AppRoutes() {
           <Route
             path="/activity"
             element={<Navigate to="/settings/activity?tab=now" replace />}
+          />
+          <Route
+            path="*"
+            element={
+              <Box sx={{ pt: "88px", px: PAGE_GUTTER }}>
+                <NotFoundState />
+              </Box>
+            }
           />
         </Routes>
       </Box>

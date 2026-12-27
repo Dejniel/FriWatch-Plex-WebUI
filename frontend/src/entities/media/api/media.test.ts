@@ -1,6 +1,11 @@
 import type { Mock } from "vitest";
 import { plexClient } from "features/session/model";
-import { getMediaByGuid, getMediaChildren, getMediaMetadata, getMediaMetadataBatch } from "./media";
+import {
+  getMediaByGuid,
+  getMediaChildren,
+  getMediaMetadata,
+  getMediaMetadataBatch,
+} from "./media";
 
 vi.mock("features/session/model", () => ({
   plexClient: { get: vi.fn() },
@@ -48,6 +53,29 @@ it("only returns a GUID lookup when Plex returned the requested item", async () 
   });
 
   await expect(getMediaByGuid("plex://movie/1")).resolves.toBeNull();
+});
+
+it("resolves an accessible local copy from another library without mistaking cloud metadata for a file", async () => {
+  const local = {
+    ratingKey: "123",
+    guid: "plex://movie/one",
+    type: "movie",
+    title: "One",
+    librarySectionID: 2,
+  };
+  vi.mocked(plexClient.get).mockResolvedValue({
+    MediaContainer: {
+      Metadata: [
+        { ...local, ratingKey: "cloud-id", librarySectionID: undefined },
+        local,
+      ],
+    },
+  });
+  await expect(getMediaByGuid(local.guid)).resolves.toEqual(local);
+  vi.mocked(plexClient.get).mockResolvedValue({
+    MediaContainer: { Metadata: [{ ...local, librarySectionID: undefined }] },
+  });
+  await expect(getMediaByGuid(local.guid)).resolves.toBeNull();
 });
 
 it("normalizes photo album Directory records without retyping ordinary photos", async () => {
@@ -141,16 +169,37 @@ it("fails the whole children read if an actual media row lacks its identity", as
   await expect(getMediaChildren("1")).rejects.toThrow("invalid media metadata");
 });
 
-
 it("decodes a native batch including photo albums and rejects unexpected identities", async () => {
-  vi.mocked(plexClient.get).mockResolvedValueOnce({ MediaContainer: {
-    Metadata: [{ ratingKey: "1", type: "track", title: "Track", parentYear: 2021, librarySectionID: 3 }],
-    Directory: [{ ratingKey: "2", type: "photo", title: "Album", librarySectionID: 4 }],
-  } });
+  vi.mocked(plexClient.get).mockResolvedValueOnce({
+    MediaContainer: {
+      Metadata: [
+        {
+          ratingKey: "1",
+          type: "track",
+          title: "Track",
+          parentYear: 2021,
+          librarySectionID: 3,
+        },
+      ],
+      Directory: [
+        { ratingKey: "2", type: "photo", title: "Album", librarySectionID: 4 },
+      ],
+    },
+  });
   await expect(getMediaMetadataBatch(["1", "2", "1"])).resolves.toMatchObject([
-    { ratingKey: "1", parentYear: 2021, librarySectionID: 3 }, { ratingKey: "2", type: "photoalbum", librarySectionID: 4 },
+    { ratingKey: "1", parentYear: 2021, librarySectionID: 3 },
+    { ratingKey: "2", type: "photoalbum", librarySectionID: 4 },
   ]);
-  expect(plexClient.get).toHaveBeenCalledWith("/library/metadata/1,2", undefined);
-  vi.mocked(plexClient.get).mockResolvedValueOnce({ MediaContainer: { Metadata: [{ ratingKey: "other", type: "movie", title: "Other" }] } });
-  await expect(getMediaMetadataBatch(["1"])).rejects.toThrow("invalid media metadata");
+  expect(plexClient.get).toHaveBeenCalledWith(
+    "/library/metadata/1,2",
+    undefined,
+  );
+  vi.mocked(plexClient.get).mockResolvedValueOnce({
+    MediaContainer: {
+      Metadata: [{ ratingKey: "other", type: "movie", title: "Other" }],
+    },
+  });
+  await expect(getMediaMetadataBatch(["1"])).rejects.toThrow(
+    "invalid media metadata",
+  );
 });
