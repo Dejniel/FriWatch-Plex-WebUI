@@ -12,6 +12,7 @@ import {
   type PlaybackAccount,
   type ReportFilters,
   type ReportRange,
+  type ReportUpdate,
 } from "../model/playbackReports";
 import { usePlaybackHistory } from "../model/usePlaybackReports";
 import { playbackReportError } from "../api/playbackReports";
@@ -26,7 +27,7 @@ export function PlaybackHistory({
   filters: ReportFilters;
   range: ReportRange;
   accounts: PlaybackAccount[];
-  change: (patch: Record<string, string>) => void;
+  change: (patch: ReportUpdate) => void;
 }) {
   const model = usePlaybackHistory(filters, range);
   const libraries = useLibraries();

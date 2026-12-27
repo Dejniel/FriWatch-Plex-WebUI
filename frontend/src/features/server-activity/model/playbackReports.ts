@@ -13,6 +13,7 @@ export interface ReportFilters {
   library: string;
   query: string;
 }
+export type ReportUpdate = Partial<ReportFilters & { tab: ActivityTab }>;
 export interface ReportRange {
   from: number;
   until: number;
@@ -137,6 +138,7 @@ export function summarizePlayback(rows: PlaybackStatistic[], account = "") {
       .map(([at, seconds]) => ({ at, seconds })),
   };
 }
+export type PlaybackSummary = ReturnType<typeof summarizePlayback>;
 export function playbackHours(seconds: number) {
   const format = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
   return seconds > 0 && seconds < 180

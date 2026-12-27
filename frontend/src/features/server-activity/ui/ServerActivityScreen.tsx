@@ -6,6 +6,7 @@ import {
   readReportFilters,
   type ActivityTab,
   type ReportFilters,
+  type ReportUpdate,
 } from "../model/playbackReports";
 import {
   usePlaybackAccounts,
@@ -22,12 +23,13 @@ export function ServerActivityScreen() {
   const canManage = useCanManageServer();
   const tab = activityTab(params);
   const filters = readReportFilters(params);
-  const change = (patch: Record<string, string>) =>
+  const change = (patch: ReportUpdate) =>
     setParams((current) => {
       const next = new URLSearchParams(current);
       for (const [key, value] of Object.entries(patch)) {
-        if (value) next.set(key, value);
-        else next.delete(key);
+        const param = key === "query" ? "q" : key;
+        if (value) next.set(param, value);
+        else next.delete(param);
       }
       return next;
     });
@@ -100,7 +102,7 @@ function PlaybackReports({
 }: {
   tab: "statistics" | "history";
   filters: ReportFilters;
-  change: (patch: Record<string, string>) => void;
+  change: (patch: ReportUpdate) => void;
 }) {
   const accounts = usePlaybackAccounts();
   const range = useReportRange(filters.period);
@@ -132,11 +134,11 @@ function PlaybackReports({
       </Typography>
       {tab === "statistics" ? (
         <PlaybackStatistics
-          filters={filters}
+          account={filters.account}
           range={range}
           accounts={accounts.data ?? []}
           history={(account) =>
-            change({ account, tab: "history", q: "", library: "" })
+            change({ account, tab: "history", query: "", library: "" })
           }
         />
       ) : (

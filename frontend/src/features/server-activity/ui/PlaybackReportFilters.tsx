@@ -5,6 +5,7 @@ import {
   type PlaybackAccount,
   type ReportFilters,
   type ReportPeriod,
+  type ReportUpdate,
 } from "../model/playbackReports";
 
 export function PlaybackReportFilters({
@@ -16,7 +17,7 @@ export function PlaybackReportFilters({
   filters: ReportFilters;
   accounts: PlaybackAccount[];
   history: boolean;
-  change: (patch: Record<string, string>) => void;
+  change: (patch: ReportUpdate) => void;
 }) {
   const [draft, setDraft] = useState(filters.query);
   useEffect(() => setDraft(filters.query), [filters.query]);
@@ -32,7 +33,7 @@ export function PlaybackReportFilters({
       aria-label="Playback report filters"
       onSubmit={(event) => {
         event.preventDefault();
-        change({ q: draft.trim() });
+        change({ query: draft.trim() });
       }}
       sx={{ display: "flex", flexWrap: "wrap", gap: 2, my: 3 }}
     >

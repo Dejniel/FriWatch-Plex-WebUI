@@ -131,7 +131,7 @@ afterEach(async () => {
 });
 
 it("starts with user-hour statistics and drills into history with the same period and local account", async () => {
-  await render("?period=7d");
+  await render("?period=7d&q=Old+title&library=1");
   expect(document.body.textContent).toContain("3 h");
   expect(
     document.querySelector('[aria-label="Playback by user"]')?.textContent,
@@ -154,6 +154,12 @@ it("starts with user-hour statistics and drills into history with the same perio
   expect(document.querySelector("output")?.textContent).toContain(
     "tab=history",
   );
+  const params = new URLSearchParams(
+    document.querySelector("output")!.textContent!,
+  );
+  expect(params.has("q")).toBe(false);
+  expect(params.has("library")).toBe(false);
+  expect(params.has("query")).toBe(false);
   const [path] = transport.mock.calls.find(([path]) =>
     path.startsWith("/status/sessions/history"),
   )!;
@@ -210,6 +216,17 @@ it("does not report an empty search before following later native history pages"
     return response("Directory", []);
   });
   await render("?tab=history&account=2&q=Arrival");
+  await act(async () =>
+    document
+      .querySelector('form[aria-label="Playback report filters"]')!
+      .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })),
+  );
+  const params = new URLSearchParams(
+    document.querySelector("output")!.textContent!,
+  );
+  expect(params.get("q")).toBe("Arrival");
+  expect(params.get("account")).toBe("2");
+  expect(params.has("query")).toBe(false);
   for (let index = 0; index < 3; index++) await flush();
   expect(document.body.textContent).toContain("Arrival");
   expect(document.body.textContent).toContain("101 records checked");
