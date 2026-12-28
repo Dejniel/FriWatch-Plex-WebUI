@@ -250,6 +250,65 @@ it("shows denied statistics as unavailable rather than a zero-hour success", asy
   expect(document.body.textContent).not.toContain("No playback statistics");
 });
 
+it("keeps unnamed PMS accounts usable in the user filter and ranking", async () => {
+  const normal = transport.getMockImplementation()!;
+  transport.mockImplementation(async (...args) =>
+    args[0] === "/accounts"
+      ? response("Account", [
+          { id: 1, name: "Owner" },
+          { id: 2, name: "" },
+        ])
+      : normal(...args),
+  );
+  await render("?account=2");
+  expect(document.querySelector('[role="alert"]')).toBeNull();
+  expect(
+    document.querySelector('[aria-label="View watch history for User 2"]'),
+  ).not.toBeNull();
+  expect(
+    [...document.querySelectorAll('[role="combobox"]')].some(
+      (select) => select.textContent === "User 2",
+    ),
+  ).toBe(true);
+});
+
+it("explains a missing statistics endpoint on a server without a subscription", async () => {
+  useServerSession.setState({
+    server: {
+      machineIdentifier: "server",
+      myPlexSubscription: false,
+    } as Plex.ServerPreferences,
+  });
+  transport.mockImplementation(async (path) =>
+    path === "/accounts"
+      ? response("Account", [{ id: 1, name: "Owner" }])
+      : { status: 404, data: {} },
+  );
+  await render();
+  expect(document.querySelector('[role="alert"]')?.textContent).toContain(
+    "Plex Pass",
+  );
+  expect(document.body.textContent).toContain("Live activity");
+  expect(document.body.textContent).not.toContain("0 h");
+  expect(
+    [...document.querySelectorAll("button")].some(
+      (button) => button.textContent === "Retry",
+    ),
+  ).toBe(false);
+});
+
+it("shows reports supplied by Plex even when its subscription flag is false", async () => {
+  useServerSession.setState({
+    server: {
+      machineIdentifier: "server",
+      myPlexSubscription: false,
+    } as Plex.ServerPreferences,
+  });
+  await render();
+  expect(document.body.textContent).toContain("3 h");
+  expect(document.body.textContent).not.toContain("Plex Pass");
+});
+
 it("makes no report requests for a non-manager even on a direct history URL", async () => {
   useServerSession.setState({ canManageServer: false });
   await render("?tab=history&account=1");

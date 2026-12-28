@@ -6,6 +6,8 @@ import {
   Paper,
   Typography,
 } from "@mui/material";
+import { useServerSession } from "features/session/model";
+import { PlexRequestError } from "shared/api/PlexClient";
 import { playbackReportError } from "../api/playbackReports";
 import {
   playbackHours,
@@ -28,6 +30,13 @@ export function PlaybackStatistics({
   history: (account: string) => void;
 }) {
   const { query, summary } = usePlaybackStatistics(range, account);
+  const subscribed = useServerSession(
+    (state) => state.server?.myPlexSubscription,
+  );
+  const subscriptionRequired =
+    query.error instanceof PlexRequestError &&
+    query.error.status === 404 &&
+    subscribed === false;
   return (
     <>
       {query.isFetching && (
@@ -38,11 +47,17 @@ export function PlaybackStatistics({
       )}
       {query.isError && (
         <Alert
-          severity="warning"
+          severity={subscriptionRequired ? "info" : "warning"}
           sx={{ mb: 2 }}
-          action={<Button onClick={() => void query.refetch()}>Retry</Button>}
+          action={
+            subscriptionRequired ? undefined : (
+              <Button onClick={() => void query.refetch()}>Retry</Button>
+            )
+          }
         >
-          {playbackReportError(query.error)}
+          {subscriptionRequired
+            ? "Plex does not provide playback statistics without the server owner's Plex Pass subscription. Live activity and available watch history can still be viewed."
+            : playbackReportError(query.error)}
         </Alert>
       )}
       {query.data && (

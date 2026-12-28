@@ -88,4 +88,6 @@ it("fills missing calendar buckets with zeros and retains the available yearly e
 it("keeps historical users identifiable after their account directory entry disappears", () => {
   expect(accountName([{ id: "1", name: "Owner" }], "1")).toBe("Owner");
   expect(accountName([], "2")).toBe("User 2");
+  expect(accountName([{ id: "2", name: "" }], "2")).toBe("User 2");
+  expect(accountName([{ id: "3" }], "3")).toBe("User 3");
 });

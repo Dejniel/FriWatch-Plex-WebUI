@@ -54,12 +54,33 @@ beforeEach(() => {
   vi.mocked(session.assertCurrent).mockImplementation(() => {});
 });
 
-it("decodes local PMS accounts and rejects invalid identities", () => {
+it("decodes local PMS accounts, retaining accounts whose names Plex no longer provides", () => {
   expect(
     readPlaybackAccounts(envelope("Account", [{ id: 1, name: "Owner" }])),
   ).toEqual([{ id: "1", name: "Owner" }]);
+  expect(
+    readPlaybackAccounts(
+      envelope("Account", [
+        { id: 1, name: "Administrator" },
+        { id: 2, name: "" },
+        { id: 3 },
+      ]),
+    ),
+  ).toEqual([
+    { id: "1", name: "Administrator" },
+    { id: "2", name: undefined },
+    { id: "3", name: undefined },
+  ]);
+});
+
+it("rejects malformed or duplicate PMS account identities", () => {
   expect(() =>
-    readPlaybackAccounts(envelope("Account", [{ id: 1, name: "" }])),
+    readPlaybackAccounts(
+      envelope("Account", [{ id: "invalid", name: "Owner" }]),
+    ),
+  ).toThrow();
+  expect(() =>
+    readPlaybackAccounts(envelope("Account", [{ id: 1, name: 123 }])),
   ).toThrow();
   expect(() =>
     readPlaybackAccounts(

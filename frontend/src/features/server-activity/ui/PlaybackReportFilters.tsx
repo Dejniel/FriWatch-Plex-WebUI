@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Box, Button, MenuItem, TextField } from "@mui/material";
 import {
+  accountName,
   reportPeriods,
   type PlaybackAccount,
   type ReportFilters,
@@ -25,7 +26,7 @@ export function PlaybackReportFilters({
     accounts.some((account) => account.id === filters.account) ||
     !filters.account
       ? accounts
-      : [...accounts, { id: filters.account, name: `User ${filters.account}` }];
+      : [...accounts, { id: filters.account }];
   return (
     <Box
       component="form"
@@ -66,7 +67,7 @@ export function PlaybackReportFilters({
         <MenuItem value="">All users</MenuItem>
         {accountOptions.map((account) => (
           <MenuItem key={account.id} value={account.id}>
-            {account.name}
+            {accountName(accountOptions, account.id)}
           </MenuItem>
         ))}
       </TextField>

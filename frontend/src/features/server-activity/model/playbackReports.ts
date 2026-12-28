@@ -21,7 +21,7 @@ export interface ReportRange {
 }
 export interface PlaybackAccount {
   id: string;
-  name: string;
+  name?: string;
 }
 export interface PlaybackStatistic {
   accountId: string;
@@ -178,7 +178,9 @@ export function playbackTimeline(
   return result;
 }
 export function accountName(accounts: PlaybackAccount[], id: string) {
-  return accounts.find((account) => account.id === id)?.name ?? `User ${id}`;
+  return (
+    accounts.find((account) => account.id === id)?.name?.trim() || `User ${id}`
+  );
 }
 export function historyMatches(item: PlaybackHistoryItem, query: string) {
   return `${item.title} ${item.subtitle ?? ""}`

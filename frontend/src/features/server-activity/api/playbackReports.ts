@@ -51,8 +51,8 @@ export function readPlaybackAccounts(value: unknown): PlaybackAccount[] {
   const seen = new Set<string>();
   return records(value, "Account").map((row) => {
     const id = identity(row.id);
-    const name = plexString(row.name, resource);
-    if (!name.trim() || seen.has(id)) throw new PlexResponseError(resource);
+    const name = text(row.name)?.trim() || undefined;
+    if (seen.has(id)) throw new PlexResponseError(resource);
     seen.add(id);
     return { id, name };
   });

@@ -157,6 +157,10 @@ library filtering and title searches beyond the first native page. Changed total
 repeated pages and failed reads must offer recovery; an inaccessible report must
 not appear as zero usage. Check restricted/direct URLs, profile changes during
 reads, cached tab returns, midnight rollover and mobile/enlarged-text layouts.
+Check real PMS responses with unnamed accounts and a server without Plex Pass:
+account IDs remain selectable, unavailable statistics are explained, and available
+history/live activity still work. Play a local sample to verify its live session
+and subsequent history entry through the app and proxy.
 On mobile, verify section-picker navigation, title-first history entries, explicit
 user-history actions and a chart showing the whole interval without horizontal
 scrolling. Keep desktop navigation and table presentation available after resizing.
