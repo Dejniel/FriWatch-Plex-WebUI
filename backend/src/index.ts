@@ -20,6 +20,7 @@ import { createPlexProxyRouter } from './plexProxy.js';
 import { createUserOptionsRouter } from './userOptions.js';
 import { httpErrorHandler } from './httpErrors.js';
 import { createPlexServerSetupRouter } from './plexServerSetup.js';
+import { createPlaybackStatisticsService } from './playbackStatistics.js';
 
 /*
  * ENVIRONMENT VARIABLES
@@ -200,6 +201,12 @@ app.use('/server-preferences', createPlexPreferencesRouter({
     plexServer: plexServerUrl.origin,
     httpsAgent: plexHttpsAgent,
 }));
+const playbackStatistics = createPlaybackStatisticsService({
+    plexServer: plexServerUrl.origin,
+    httpsAgent: plexHttpsAgent,
+    store: database.playbackStatistics,
+});
+app.use('/playback-statistics', playbackStatistics.router);
 
 app.use('/library-page', createLibraryPageRouter({
     plexServer: process.env.PLEX_SERVER || 'http://localhost:32400',
@@ -323,6 +330,7 @@ async function shutdown() {
     io?.close();
     remoteIo.close();
     await closed;
+    await playbackStatistics.close();
     clearTimeout(drainTimeout);
     plexHttpAgent.destroy();
     verifiedHttpsAgent.destroy();

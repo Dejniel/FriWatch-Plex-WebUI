@@ -1,5 +1,6 @@
 import {
   accountName,
+  mergePlaybackAccounts,
   activityTab,
   estimateHistoryStatistics,
   playbackHours,
@@ -10,8 +11,8 @@ import {
   type PlaybackStatistic,
 } from "./playbackReports";
 
-const now = new Date("2026-12-27T12:00:00Z");
-const at = Date.parse("2026-12-26T00:00:00Z") / 1000;
+const now = new Date("2026-12-27T12:00:00");
+const at = Date.parse("2026-12-26T00:00:00") / 1000;
 const row: PlaybackStatistic = {
   accountId: "1",
   deviceId: "1",
@@ -35,17 +36,17 @@ it("keeps defaults and validates URL filters without mixing them with media deta
 });
 
 it.each([
-  ["7d", "2026-12-21T00:00:00Z", 3],
-  ["30d", "2026-11-28T00:00:00Z", 3],
-  ["month", "2026-12-01T00:00:00Z", 3],
-  ["year", "2026-01-01T00:00:00Z", 1],
+  ["7d", "2026-12-21T00:00:00", 3],
+  ["30d", "2026-11-28T00:00:00", 3],
+  ["month", "2026-12-01T00:00:00", 3],
+  ["year", "2026-01-01T00:00:00", 1],
   ["all", "1970-01-01T00:00:00Z", 0],
 ] as const)(
-  "uses one consistent UTC interval for %s",
+  "uses one consistent local calendar interval for %s",
   (period, start, timespan) => {
     expect(reportRange(period, now)).toEqual({
-      from: Date.parse(start) / 1000,
-      until: Date.parse("2026-12-28T00:00:00Z") / 1000,
+      from: start === "1970-01-01T00:00:00Z" ? 0 : Date.parse(start) / 1000,
+      until: Date.parse("2026-12-28T00:00:00") / 1000,
       timespan,
     });
   },
@@ -129,7 +130,7 @@ it.each(["year", "all"] as const)(
       range,
     );
     expect(rows[0].at).toBe(
-      Date.UTC(2026, period === "all" ? 0 : 11, 1) / 1000,
+      new Date(2026, period === "all" ? 0 : 11, 1).getTime() / 1000,
     );
     expect(
       playbackTimeline(summarizePlayback(rows).buckets, range).reduce(
@@ -147,7 +148,7 @@ it("fills missing calendar buckets with zeros and retains the available yearly e
   expect(timeline.reduce((sum, item) => sum + item.seconds, 0)).toBe(3600);
   expect(timeline[0].seconds).toBe(0);
   const years = playbackTimeline(
-    [{ at: Date.UTC(2024, 0, 1) / 1000, seconds: 120 }],
+    [{ at: new Date(2024, 0, 1).getTime() / 1000, seconds: 120 }],
     reportRange("all", now),
   );
   expect(years).toHaveLength(3);
@@ -156,7 +157,81 @@ it("fills missing calendar buckets with zeros and retains the available yearly e
 
 it("keeps historical users identifiable after their account directory entry disappears", () => {
   expect(accountName([{ id: "1", name: "Owner" }], "1")).toBe("Owner");
-  expect(accountName([], "2")).toBe("User 2");
-  expect(accountName([{ id: "2", name: "" }], "2")).toBe("User 2");
-  expect(accountName([{ id: "3" }], "3")).toBe("User 3");
+  expect(accountName([], "2")).toBe("Unknown user · #2");
+  expect(accountName([{ id: "2", name: "" }], "2")).toBe("Unknown user · #2");
+  expect(accountName([{ id: "3" }], "3")).toBe("Unknown user · #3");
 });
+
+it("merges local identities without treating Home IDs or duplicate names as identity", () => {
+  expect(
+    mergePlaybackAccounts(
+      [
+        [
+          { id: "42", name: "Old name" },
+          { id: "90", name: "Removed account" },
+        ],
+        [
+          { id: "1", name: "Owner" },
+          { id: "42", name: "Outside Home" },
+          { id: "3" },
+          { id: "4", name: "" },
+          { id: "100", name: "Outside Home" },
+        ],
+      ],
+      ["3", "5"],
+    ),
+  ).toEqual([
+    { id: "1", name: "Owner" },
+    { id: "3" },
+    { id: "5" },
+    { id: "42", name: "Outside Home" },
+    { id: "100", name: "Outside Home" },
+    { id: "90", name: "Removed account" },
+  ]);
+  expect(
+    mergePlaybackAccounts([[{ id: "42", name: "Known" }], [{ id: "42" }]]),
+  ).toEqual([{ id: "42", name: "Known" }]);
+});
+import { execFileSync } from "node:child_process";
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+
+it.each([
+  ["Europe/Warsaw", [2026, 2, 30], [2026, 9, 26]],
+  ["America/New_York", [2026, 2, 10], [2026, 10, 3]],
+] as const)(
+  "keeps Plex calendar buckets and DST days aligned in %s",
+  (zone, spring, autumn) => {
+    const moduleUrl = pathToFileURL(
+      resolve("src/features/server-activity/model/playbackReports.ts"),
+    ).href;
+    const result = JSON.parse(
+      execFileSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `
+    import {reportRange,playbackTimeline} from ${JSON.stringify(moduleUrl)};
+    const now=new Date(2026,11,27,12);
+    const years=playbackTimeline([{at:new Date(2023,0,1).getTime()/1000,seconds:68}],reportRange('all',now));
+    function days(date){
+      const range=reportRange('7d',new Date(...date,12));
+      const rows=playbackTimeline([{at:range.from,seconds:1}],range);
+      return {count:rows.length,gaps:rows.slice(1).map((row,i)=>row.at-rows[i].at),seconds:rows.reduce((sum,row)=>sum+row.seconds,0)};
+    }
+    console.log(JSON.stringify({years:years.map(row=>new Date(row.at*1000).getFullYear()),spring:days(${JSON.stringify(spring)}),autumn:days(${JSON.stringify(autumn)})}));
+  `,
+        ],
+        { encoding: "utf8", env: { ...process.env, TZ: zone } },
+      ),
+    );
+    expect(result.years).toEqual([2023, 2024, 2025, 2026]);
+    expect(result.spring.count).toBe(7);
+    expect(result.spring.gaps).toContain(23 * 3600);
+    expect(result.autumn.count).toBe(7);
+    expect(result.autumn.gaps).toContain(25 * 3600);
+    expect(result.spring.seconds).toBe(1);
+    expect(result.autumn.seconds).toBe(1);
+  },
+);

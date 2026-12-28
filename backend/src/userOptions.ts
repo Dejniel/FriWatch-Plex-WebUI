@@ -1,9 +1,9 @@
 import express from 'express';
-import type { UserOptionsDatabase } from './database.js';
+import type { ApplicationDatabase } from './database.js';
 import { CheckPlexUser } from './common/plex.js';
 
 interface UserOptionsRouterOptions {
-    database: Pick<UserOptionsDatabase, 'getOptions' | 'getOption' | 'setOption'>;
+    database: Pick<ApplicationDatabase, 'getOptions' | 'getOption' | 'setOption'>;
     checkPlexUser?: typeof CheckPlexUser;
 }
 

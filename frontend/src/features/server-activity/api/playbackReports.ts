@@ -1,4 +1,5 @@
 import type { CapturedPlexSession } from "features/session/model";
+import { createPlaybackSnapshotApi } from "./playbackSnapshot";
 import { getMediaMetadataBatch } from "entities/media/model";
 import { PlexClient, PlexRequestError } from "shared/api/PlexClient";
 import { readPlexMetadataPage } from "shared/api/plexPagination";
@@ -51,8 +52,12 @@ function records(value: unknown, field: string) {
   return rows;
 }
 export function readPlaybackAccounts(value: unknown): PlaybackAccount[] {
+  return readAccountRecords(records(value, "Account"));
+}
+function readAccountRecords(rows: unknown[]): PlaybackAccount[] {
   const seen = new Set<string>();
-  return records(value, "Account").map((row) => {
+  return rows.map((value) => {
+    const row = object(value);
     const id = identity(row.id);
     const name = text(row.name)?.trim() || undefined;
     if (seen.has(id)) throw new PlexResponseError(resource);
@@ -142,6 +147,7 @@ export function playbackReportError(error: unknown) {
 const HISTORY_PAGE_SIZE = 100;
 export function createPlaybackReportsApi(session: CapturedPlexSession) {
   const client = new PlexClient(() => session.token);
+  const saved = createPlaybackSnapshotApi(session);
   async function read(path: string, signal: AbortSignal) {
     session.assertCurrent(signal);
     const value = await client.get(path, signal);
@@ -209,20 +215,30 @@ export function createPlaybackReportsApi(session: CapturedPlexSession) {
     };
   }
 
-  async function historyStatistics(range: ReportRange, signal: AbortSignal) {
+  async function historyStatistics(
+    range: ReportRange,
+    signal: AbortSignal,
+    after?: { id: number; at: number },
+  ) {
+    const historyRange = {
+      ...range,
+      from: Math.max(range.from, after?.at ?? 0),
+    };
+    if (historyRange.from >= range.until) return [];
     const items: PlaybackHistoryItem[] = [];
     const seen = new Set<string>();
     let cursor: HistoryCursor | null = null;
     do {
       const page = await history(
         { account: "", library: "", query: "" },
-        range,
+        historyRange,
         cursor,
         signal,
       );
       for (const item of page.items) {
         if (seen.has(item.id)) throw new PlaybackHistoryChangedError();
         seen.add(item.id);
+        if (after && Number(item.id.split("/").at(-1)) <= after.id) continue;
         items.push(item);
       }
       cursor = page.next;
@@ -275,11 +291,14 @@ export function createPlaybackReportsApi(session: CapturedPlexSession) {
         "at<": String(range.until - 1),
       });
       try {
-        const rows = readPlaybackStatistics(
-          await read(`/statistics/media?${params}`, signal),
-          range,
-        );
-        return { source: "plex", rows };
+        const value = await read(`/statistics/media?${params}`, signal);
+        const rows = readPlaybackStatistics(value, range);
+        const container = plexContainer(value, resource);
+        const accounts =
+          container.Account === undefined
+            ? []
+            : readAccountRecords(plexArray(container.Account, resource));
+        return { source: "plex", rows, accounts };
       } catch (error) {
         session.assertCurrent(signal);
         if (
@@ -289,6 +308,28 @@ export function createPlaybackReportsApi(session: CapturedPlexSession) {
           )
         )
           throw error;
+      }
+      const { snapshot, rows } = await saved.statistics(range, signal);
+      if (snapshot) {
+        let newerHistory: PlaybackStatisticsReport["newerHistory"];
+        try {
+          newerHistory = {
+            rows: await historyStatistics(range, signal, {
+              id: snapshot.historyId,
+              at: snapshot.historyAt,
+            }),
+          };
+        } catch (error) {
+          session.assertCurrent(signal);
+          newerHistory = { rows: [], error: playbackReportError(error) };
+        }
+        return {
+          source: "snapshot",
+          rows,
+          accounts: snapshot.accounts,
+          snapshot,
+          newerHistory,
+        };
       }
       return {
         source: "history",

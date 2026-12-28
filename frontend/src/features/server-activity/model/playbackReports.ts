@@ -14,15 +14,6 @@ export interface ReportFilters {
   query: string;
 }
 export type ReportUpdate = Partial<ReportFilters & { tab: ActivityTab }>;
-export interface ReportRange {
-  from: number;
-  until: number;
-  timespan: 0 | 1 | 3;
-}
-export interface PlaybackAccount {
-  id: string;
-  name?: string;
-}
 export interface PlaybackStatisticPoint {
   accountId: string;
   at: number;
@@ -30,14 +21,12 @@ export interface PlaybackStatisticPoint {
   seconds: number;
   missingDurations?: number;
 }
-export interface PlaybackStatistic extends PlaybackStatisticPoint {
-  deviceId: string;
-  timespan: number;
-  type: number;
-}
 export interface PlaybackStatisticsReport {
-  source: "plex" | "history";
+  source: "plex" | "history" | "snapshot";
   rows: PlaybackStatisticPoint[];
+  accounts?: PlaybackAccount[];
+  snapshot?: PlaybackStatisticsSnapshot;
+  newerHistory?: { rows: PlaybackStatisticPoint[]; error?: string };
 }
 export interface PlaybackHistoryItem {
   id: string;
@@ -90,18 +79,19 @@ export function reportRange(
   period: ReportPeriod,
   now = new Date(),
 ): ReportRange {
-  const year = now.getUTCFullYear(),
-    month = now.getUTCMonth(),
-    day = now.getUTCDate();
-  const until = Date.UTC(year, month, day + 1) / 1000;
+  const year = now.getFullYear(),
+    month = now.getMonth(),
+    day = now.getDate();
+  const until = new Date(year, month, day + 1).getTime() / 1000;
   const from =
     period === "all"
       ? 0
       : period === "year"
-        ? Date.UTC(year, 0, 1) / 1000
+        ? new Date(year, 0, 1).getTime() / 1000
         : period === "month"
-          ? Date.UTC(year, month, 1) / 1000
-          : Date.UTC(year, month, day - (period === "7d" ? 6 : 29)) / 1000;
+          ? new Date(year, month, 1).getTime() / 1000
+          : new Date(year, month, day - (period === "7d" ? 6 : 29)).getTime() /
+            1000;
   return {
     from,
     until,
@@ -192,11 +182,11 @@ export function estimateHistoryStatistics(
 function playbackBucket(at: number, timespan: ReportRange["timespan"]) {
   const date = new Date(at * 1000);
   return (
-    Date.UTC(
-      date.getUTCFullYear(),
-      timespan === 0 ? 0 : date.getUTCMonth(),
-      timespan === 3 ? date.getUTCDate() : 1,
-    ) / 1000
+    new Date(
+      date.getFullYear(),
+      timespan === 0 ? 0 : date.getMonth(),
+      timespan === 3 ? date.getDate() : 1,
+    ).getTime() / 1000
   );
 }
 
@@ -222,20 +212,60 @@ export function playbackTimeline(
   while (cursor.getTime() / 1000 < range.until) {
     const at = cursor.getTime() / 1000;
     result.push({ at, seconds: values.get(at) ?? 0 });
-    if (range.timespan === 0)
-      cursor.setUTCFullYear(cursor.getUTCFullYear() + 1);
-    else if (range.timespan === 1) cursor.setUTCMonth(cursor.getUTCMonth() + 1);
-    else cursor.setUTCDate(cursor.getUTCDate() + 1);
+    if (range.timespan === 0) cursor.setFullYear(cursor.getFullYear() + 1);
+    else if (range.timespan === 1) cursor.setMonth(cursor.getMonth() + 1);
+    else cursor.setDate(cursor.getDate() + 1);
   }
   return result;
 }
 export function accountName(accounts: PlaybackAccount[], id: string) {
   return (
-    accounts.find((account) => account.id === id)?.name?.trim() || `User ${id}`
+    accounts.find((account) => account.id === id)?.name?.trim() ||
+    `Unknown user · #${id}`
   );
+}
+/** Local PMS identities only. Current names win; historical names remain useful. */
+export function mergePlaybackAccounts(
+  directories: readonly (readonly PlaybackAccount[])[],
+  referencedIds: readonly string[] = [],
+): PlaybackAccount[] {
+  const accounts = new Map<string, PlaybackAccount>();
+  for (const directory of directories) {
+    for (const account of directory) {
+      const previous = accounts.get(account.id);
+      const name = account.name?.trim() || previous?.name;
+      accounts.set(account.id, { id: account.id, ...(name ? { name } : {}) });
+    }
+  }
+  for (const id of referencedIds) {
+    if (id && !accounts.has(id)) accounts.set(id, { id });
+  }
+  const referenced = new Set(referencedIds);
+  return [...accounts.values()]
+    .filter((account) => account.name || referenced.has(account.id))
+    .sort((a, b) =>
+      a.id === b.id
+        ? 0
+        : a.id === "1"
+          ? -1
+          : b.id === "1"
+            ? 1
+            : (a.name ?? "").localeCompare(b.name ?? "") ||
+              a.id.localeCompare(b.id, undefined, { numeric: true }),
+    );
 }
 export function historyMatches(item: PlaybackHistoryItem, query: string) {
   return `${item.title} ${item.subtitle ?? ""}`
     .toLocaleLowerCase()
     .includes(query.toLocaleLowerCase());
 }
+import type { PlaybackStatisticsSnapshot } from "@friwatch/contracts";
+export type {
+  PlaybackAccount,
+  PlaybackStatistic,
+  PlaybackReportRange as ReportRange,
+} from "@friwatch/contracts";
+import type {
+  PlaybackAccount,
+  PlaybackReportRange as ReportRange,
+} from "@friwatch/contracts";

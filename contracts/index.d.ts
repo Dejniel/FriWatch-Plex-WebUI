@@ -1,4 +1,5 @@
 export * from "./preferences.js";
+export type * from "./playbackReports.js";
 
 export type LibraryVideoType = "movie" | "show" | "season" | "episode";
 export type LibraryMusicType = "artist" | "album" | "track";

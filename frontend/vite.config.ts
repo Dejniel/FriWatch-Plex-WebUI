@@ -12,6 +12,7 @@ const apiPaths = [
   "/sharing",
   "/libraries",
   "/server-preferences",
+  "/playback-statistics",
   "/server-setup",
   "/library-page",
   "/discover",

@@ -150,7 +150,7 @@ check changed permissions, rejected writes, profile switches during a request,
 and a failed refresh after acknowledgement without repeating the write.
 For Settings → Dashboard, compare hours, plays and user totals with
 Plex Dashboard for 7/30 days, month, year and all available time. Include multiple
-devices, simultaneous users and gaps between date buckets. Check UTC boundaries,
+devices, simultaneous users and gaps between date buckets. Check local-midnight boundaries and daylight-saving transitions,
 seconds-to-hours conversion, one aggregation resolution, and older retained data.
 Verify user/period filters across tabs, ranking-to-history navigation, title links,
 library filtering and title searches beyond the first native page. Changed totals,
@@ -158,9 +158,20 @@ repeated pages and failed reads must offer recovery; an inaccessible report must
 not appear as zero usage. Check restricted/direct URLs, profile changes during
 reads, cached tab returns, midnight rollover and mobile/enlarged-text layouts.
 Check real PMS responses with unnamed accounts and a server without Plex Pass:
-account IDs remain selectable, history estimates are clearly labelled, and available
-history/live activity still work. Verify full paging, repeated plays, unavailable
-runtimes and cancellation; failed reads must not publish incomplete totals.
+referenced unknown accounts remain selectable; empty unused accounts are omitted.
+Include users outside Home and confirm the directory arrives before full history.
+Verify native response account names, removed accounts, duplicate names and local
+versus cloud IDs. Import measured statistics, switch periods/users, refresh and
+restart FriWatch: the saved copy must remain, with one aggregation resolution.
+Include partial viewing with zero counted plays, corrupt ZIP/SQLite data, changed
+server identity, denied access, duplicate starts, and shutdown during import.
+Failures must retain the previous copy and remove temporary full database files.
+Native statistics keep precedence and hide the import controls. Without a saved
+copy, history estimates remain labelled. New history after import uses both its
+ID and timestamp, including equal timestamps, and stays separate from measured time.
+Verify full paging, repeated plays, unavailable runtimes and cancellation; failed
+reads must not publish incomplete totals. A failed newer-history read must retain
+the measured report with a warning.
 Play a local sample to verify its live session
 and subsequent history entry through the app and proxy.
 On mobile, verify section-picker navigation, title-first history entries, explicit

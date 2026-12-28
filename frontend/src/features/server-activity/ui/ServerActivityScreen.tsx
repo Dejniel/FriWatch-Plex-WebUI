@@ -4,12 +4,16 @@ import { useCanManageServer } from "features/session/model";
 import {
   activityTab,
   readReportFilters,
+  mergePlaybackAccounts,
   type ActivityTab,
   type ReportFilters,
   type ReportUpdate,
 } from "../model/playbackReports";
 import {
   usePlaybackAccounts,
+  usePlaybackSnapshot,
+  usePlaybackStatistics,
+  usePlaybackHistory,
   useReportRange,
 } from "../model/usePlaybackReports";
 import { playbackReportError } from "../api/playbackReports";
@@ -17,6 +21,7 @@ import { CurrentServerActivity } from "./CurrentServerActivity";
 import { PlaybackReportFilters } from "./PlaybackReportFilters";
 import { PlaybackStatistics } from "./PlaybackStatistics";
 import { PlaybackHistory } from "./PlaybackHistory";
+import { PlaybackStatisticsCopy } from "./PlaybackStatisticsCopy";
 
 export function ServerActivityScreen() {
   const [params, setParams] = useSearchParams();
@@ -104,23 +109,46 @@ function PlaybackReports({
   filters: ReportFilters;
   change: (patch: ReportUpdate) => void;
 }) {
-  const accounts = usePlaybackAccounts();
+  const directory = usePlaybackAccounts();
   const range = useReportRange(filters.period);
+  const saved = usePlaybackSnapshot();
+  const statistics = usePlaybackStatistics(
+    range,
+    filters.account,
+    tab === "statistics",
+  );
+  const history = usePlaybackHistory(filters, range, tab === "history");
+  const accounts = mergePlaybackAccounts(
+    [
+      saved.query.data?.snapshot?.accounts ?? [],
+      statistics.query.data?.accounts ?? [],
+      directory.data ?? [],
+    ],
+    [
+      filters.account,
+      ...(statistics.query.data?.rows.map((row) => row.accountId) ?? []),
+      ...(statistics.query.data?.newerHistory?.rows.map(
+        (row) => row.accountId,
+      ) ?? []),
+      ...history.items.map((row) => row.accountId),
+    ],
+  );
   return (
     <>
-      {accounts.isError && (
+      {directory.isError && (
         <Alert
           severity="warning"
           action={
-            <Button onClick={() => void accounts.refetch()}>Retry</Button>
+            <Button onClick={() => void directory.refetch()}>Retry</Button>
           }
         >
-          {playbackReportError(accounts.error)} User names may be unavailable.
+          {playbackReportError(directory.error)} The user directory could not be
+          refreshed.
         </Alert>
       )}
       <PlaybackReportFilters
         filters={filters}
-        accounts={accounts.data ?? []}
+        accounts={accounts}
         history={tab === "history"}
         change={change}
       />
@@ -130,23 +158,29 @@ function PlaybackReports({
         component="p"
         sx={{ mb: 2 }}
       >
-        Calendar periods use UTC.
+        Calendar periods use local time (
+        {Intl.DateTimeFormat().resolvedOptions().timeZone}).
       </Typography>
       {tab === "statistics" ? (
-        <PlaybackStatistics
-          account={filters.account}
-          range={range}
-          accounts={accounts.data ?? []}
-          history={(account) =>
-            change({ account, tab: "history", query: "", library: "" })
-          }
-        />
+        <>
+          {statistics.query.data?.source !== "plex" && (
+            <PlaybackStatisticsCopy model={saved} />
+          )}
+          <PlaybackStatistics
+            model={statistics}
+            account={filters.account}
+            range={range}
+            accounts={accounts}
+            history={(account) =>
+              change({ account, tab: "history", query: "", library: "" })
+            }
+          />
+        </>
       ) : (
         <PlaybackHistory
-          key={JSON.stringify([filters, range])}
+          model={history}
           filters={filters}
-          range={range}
-          accounts={accounts.data ?? []}
+          accounts={accounts}
           change={change}
         />
       )}

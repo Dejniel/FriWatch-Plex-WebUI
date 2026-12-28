@@ -12,6 +12,7 @@ import {
   playbackHours,
   type PlaybackAccount,
   type ReportRange,
+  summarizePlayback,
 } from "../model/playbackReports";
 import { usePlaybackStatistics } from "../model/usePlaybackReports";
 import { PlaybackHoursChart } from "./PlaybackHoursChart";
@@ -19,17 +20,21 @@ import { PlaybackUserRanking } from "./PlaybackUserRanking";
 
 export function PlaybackStatistics({
   account,
+  model,
   range,
   accounts,
   history,
 }: {
   account: string;
+  model: ReturnType<typeof usePlaybackStatistics>;
   range: ReportRange;
   accounts: PlaybackAccount[];
   history: (account: string) => void;
 }) {
-  const { query, summary } = usePlaybackStatistics(range, account);
+  const { query, summary } = model;
   const estimated = query.data?.source === "history";
+  const newer = query.data?.newerHistory;
+  const newerSummary = summarizePlayback(newer?.rows ?? [], account);
   const hasTime =
     summary.plays === 0 || summary.missingDurations < summary.plays;
   return (
@@ -96,7 +101,28 @@ export function PlaybackStatistics({
             <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
               Time reported by Plex, summed across users and devices. Only data
               retained by your server is included.
+              {query.data.snapshot &&
+                ` Saved copy from ${new Date(query.data.snapshot.importedAt).toLocaleString()}.`}
             </Typography>
+          )}
+          {newer?.error && (
+            <Alert severity="warning" sx={{ mb: 3 }}>
+              Saved statistics are available. Newer watch history could not be
+              loaded: {newer.error}
+            </Alert>
+          )}
+          {newerSummary.plays > 0 && (
+            <Alert severity="info" sx={{ mb: 3 }}>
+              <AlertTitle>New watch history since the saved copy</AlertTitle>
+              {newerSummary.plays} new history entries ·{" "}
+              {newerSummary.missingDurations < newerSummary.plays
+                ? `${playbackHours(newerSummary.seconds)} h in estimated full title runtimes.`
+                : "Title runtimes unavailable."}{" "}
+              This is shown separately from measured time because ongoing
+              sessions may already be partly included in the saved copy.
+              {newerSummary.missingDurations > 0 &&
+                ` Runtime unavailable for ${newerSummary.missingDurations} entries.`}
+            </Alert>
           )}
           {summary.users.length > 0 ? (
             <>

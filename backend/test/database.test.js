@@ -27,7 +27,7 @@ test('SQLite paths stay anchored to the backend across working directories', () 
     assert.throws(() => resolveDatabasePath(value), /local SQLite/);
 });
 
-test('a fresh database has one table and retains scoped settings after reopening', t => {
+test('a fresh database retains scoped settings alongside server statistics after reopening', t => {
   const filename = temporaryFile(t);
   const database = createDatabase(filename);
   const key = "layout'; DROP TABLE UserOption; --";
@@ -44,7 +44,9 @@ test('a fresh database has one table and retains scoped settings after reopening
     assert.deepEqual(reopened.getOptions('profile-1'), [{ userUid: 'profile-1', key, value: 'poster' }]);
     const sqlite = new Sqlite(filename, { readonly: true });
     try {
-      assert.deepEqual(sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all(), [{ name: 'UserOption' }]);
+      assert.deepEqual(sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all(), [
+        { name: 'PlaybackStatistic' }, { name: 'PlaybackStatisticsSnapshot' }, { name: 'UserOption' },
+      ]);
       assert.equal(sqlite.pragma('journal_mode', { simple: true }), 'wal');
     } finally { sqlite.close(); }
   } finally { reopened.close(); }

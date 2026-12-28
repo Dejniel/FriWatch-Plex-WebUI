@@ -16,6 +16,7 @@ vi.mock("shared/api/backend", () => ({
   getBackendURL: () => "",
 }));
 const transport = vi.mocked(ProxiedRequest);
+const snapshots = vi.spyOn(axios, "request");
 const stamp = Date.UTC(2026, 11, 26) / 1000;
 const statistic = {
   accountID: 1,
@@ -71,6 +72,12 @@ afterAll(() =>
 );
 beforeEach(() => {
   vi.resetAllMocks();
+  snapshots.mockImplementation(async (config) => ({
+    status: 200,
+    data: config.url?.includes("/rows?")
+      ? { snapshot: null, rows: [] }
+      : { snapshot: null, import: { state: "idle" } },
+  }));
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-12-27T12:00:00Z"));
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -263,13 +270,188 @@ it("keeps unnamed PMS accounts usable in the user filter and ranking", async () 
   await render("?account=2");
   expect(document.querySelector('[role="alert"]')).toBeNull();
   expect(
-    document.querySelector('[aria-label="View watch history for User 2"]'),
+    document.querySelector(
+      '[aria-label="View watch history for Unknown user · #2"]',
+    ),
   ).not.toBeNull();
   expect(
     [...document.querySelectorAll('[role="combobox"]')].some(
-      (select) => select.textContent === "User 2",
+      (select) => select.textContent === "Unknown user · #2",
     ),
   ).toBe(true);
+});
+
+it("loads the non-Home account directory before a full history estimate finishes", async () => {
+  let release!: (value: unknown) => void;
+  const waiting = new Promise((resolve) => {
+    release = resolve;
+  });
+  const normal = transport.getMockImplementation()!;
+  transport.mockImplementation(async (...args) => {
+    if (args[0] === "/accounts")
+      return response("Account", [
+        { id: 1, name: "Owner" },
+        { id: 42, name: "Outside Home" },
+        { id: 3, name: "" },
+      ]);
+    if (args[0].startsWith("/statistics/media"))
+      return { status: 404, data: {} };
+    if (args[0].startsWith("/status/sessions/history"))
+      return (await waiting) as { status: number; data: unknown };
+    return normal(...args);
+  });
+  try {
+    await render("?account=42");
+    await flush();
+    expect(
+      [...document.querySelectorAll('[role="combobox"]')].some(
+        (select) => select.textContent === "Outside Home",
+      ),
+    ).toBe(true);
+    expect(
+      document.querySelector('[aria-label="Loading playback statistics"]'),
+    ).not.toBeNull();
+    expect(document.body.textContent).not.toContain("Unknown user · #3");
+  } finally {
+    release(response("Metadata", []));
+    await flush();
+  }
+});
+
+it("shows measured partial time for a saved non-Home account with zero plays", async () => {
+  const snapshot = {
+    serverId: "server",
+    importedAt: Date.UTC(2026, 11, 27, 11),
+    historyId: 1,
+    historyAt: stamp,
+    rowCount: 1,
+    accounts: [{ id: "42", name: "Former user" }],
+  };
+  snapshots.mockImplementation(async (config) => ({
+    status: 200,
+    data: config.url?.includes("/rows?")
+      ? {
+          snapshot,
+          rows: [
+            {
+              accountId: "42",
+              deviceId: "1",
+              at: stamp,
+              timespan: 3,
+              type: 1,
+              plays: 0,
+              seconds: 68,
+            },
+          ],
+        }
+      : { snapshot, import: { state: "idle" } },
+  }));
+  const normal = transport.getMockImplementation()!;
+  transport.mockImplementation(async (...args) =>
+    args[0].startsWith("/statistics/media")
+      ? { status: 404, data: {} }
+      : normal(...args),
+  );
+  await render("?account=42");
+  await flush();
+  expect(document.body.textContent).toContain("Saved copy from");
+  expect(document.body.textContent).toContain("Refresh saved statistics");
+  const ranking = document.querySelector('[aria-label="Playback by user"]')!;
+  expect(ranking.textContent).toContain("Former user");
+  expect(ranking.textContent).toContain("<0.1");
+  expect(ranking.textContent).not.toContain("—");
+});
+
+it("hides database import when the native statistics API is available", async () => {
+  await render();
+  expect(document.body.textContent).not.toContain("Download Plex statistics");
+  expect(document.body.textContent).not.toContain("Refresh saved statistics");
+});
+
+it("imports once, polls the job and replaces estimates with the saved report", async () => {
+  let requested = false,
+    imported = false,
+    writes = 0;
+  const snapshot = {
+    serverId: "server",
+    importedAt: Date.UTC(2026, 11, 27, 11),
+    historyId: 1,
+    historyAt: stamp,
+    rowCount: 1,
+    accounts: [{ id: "42", name: "Outside Home" }],
+  };
+  snapshots.mockImplementation(async (config) => {
+    if (config.method === "POST") {
+      requested = true;
+      writes++;
+      return {
+        status: 202,
+        data: { snapshot: null, import: { state: "running" } },
+      };
+    }
+    if (config.url?.includes("/rows?"))
+      return {
+        status: 200,
+        data: imported
+          ? {
+              snapshot,
+              rows: [
+                {
+                  accountId: "42",
+                  deviceId: "1",
+                  at: stamp,
+                  timespan: 3,
+                  type: 1,
+                  plays: 0,
+                  seconds: 68,
+                },
+              ],
+            }
+          : { snapshot: null, rows: [] },
+      };
+    if (requested) imported = true;
+    return {
+      status: 200,
+      data: { snapshot: imported ? snapshot : null, import: { state: "idle" } },
+    };
+  });
+  const normal = transport.getMockImplementation()!;
+  transport.mockImplementation(async (...args) => {
+    if (args[0].startsWith("/statistics/media"))
+      return { status: 404, data: {} };
+    if (args[0].startsWith("/status/sessions/history"))
+      return response("Metadata", [{ ...history, duration: 3600000 }]);
+    return normal(...args);
+  });
+  await render();
+  expect(document.body.textContent).toContain("Estimated from watch history");
+  await click("Download Plex statistics");
+  await flush();
+  expect(
+    document.querySelector('[aria-label="Importing Plex statistics"]'),
+  ).not.toBeNull();
+  expect(
+    [...document.querySelectorAll("button")].find(
+      (button) => button.textContent === "Importing statistics…",
+    )?.disabled,
+  ).toBe(true);
+  await act(async () => {
+    await serverQueryClient.invalidateQueries({
+      predicate: (query) => query.queryKey.includes("snapshot"),
+    });
+  });
+  await flush();
+  expect(writes).toBe(1);
+  expect(document.body.textContent).toContain("Refresh saved statistics");
+  expect(document.body.textContent).toContain("Outside Home");
+  expect(document.body.textContent).not.toContain(
+    "Estimated from watch history",
+  );
+  expect(
+    transport.mock.calls.filter(([path]) =>
+      path.startsWith("/statistics/media"),
+    ),
+  ).toHaveLength(2);
 });
 
 it("shows clearly labelled history estimates when native statistics are unavailable", async () => {
@@ -381,3 +563,4 @@ it("removes reports immediately when permissions/profile change and ignores the 
     "Server administration permission is required",
   );
 });
+import axios from "axios";

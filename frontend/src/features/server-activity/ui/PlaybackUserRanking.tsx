@@ -50,7 +50,7 @@ export function PlaybackUserRanking({
           <TableBody>
             {users.map((user) => {
               const name = accountName(accounts, user.accountId);
-              const hasTime = user.missingDurations < user.plays;
+              const hasTime = !estimated || user.missingDurations < user.plays;
               return (
                 <TableRow key={user.accountId}>
                   <TableCell sx={{ minWidth: "5rem" }}>

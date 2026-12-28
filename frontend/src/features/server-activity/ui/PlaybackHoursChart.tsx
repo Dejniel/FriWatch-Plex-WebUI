@@ -30,7 +30,6 @@ export function PlaybackHoursChart({
       ]
     : [];
   const date = new Intl.DateTimeFormat(undefined, {
-    timeZone: "UTC",
     year: range.timespan === 3 ? undefined : "numeric",
     month: range.timespan === 0 ? undefined : "short",
     day: range.timespan === 3 ? "numeric" : undefined,

@@ -319,17 +319,30 @@ Settings hosts the activity feature's single screen: statistics and watch histor
 share URL period/user filters, while the top bar opens its current-activity tab.
 Profile/server-scoped Query reads own PMS accounts, media statistics and history;
 administration permissions gate report mounting. Statistics sum native seconds
-at one requested resolution, without combining overlapping rollups. History keeps
-native source offsets and a fixed time boundary, checks totals/page boundaries,
+at one requested resolution, without combining overlapping rollups. Period boundaries,
+chart buckets and labels share the browser's local calendar, including daylight-saving
+transitions. History keeps native source offsets and a fixed time boundary, checks totals/page boundaries,
 and follows further pages for title searches. Historical rows are independent of
 current media metadata. No playback-history database or second activity monitor
 is maintained by FriWatch.
-Unnamed PMS accounts retain their IDs and share one display-name fallback.
-Statistics prefer the native report. If Plex denies or does not provide it,
-the same Query resource estimates hours from checked history pages and batched
-title runtimes. Estimates retain repeated plays, label their source and count
-unavailable runtimes separately. Temporary resolution data stays inside the read;
-no additional history database or metadata cache is maintained.
+The account directory loads independently of history. It combines local PMS accounts,
+accounts accompanying statistics, and the saved report's accounts by PMS ID. Live
+names take precedence; referenced unknown accounts keep their ID. Empty unused
+accounts are omitted. Plex Home membership and cloud IDs do not identify report rows.
+Statistics prefer the native report. When unavailable, a manually imported copy
+provides Plex's measured aggregates. Without a saved copy, checked history pages
+and batched title runtimes provide clearly labelled estimates. New history after
+an import's captured ID/time watermark is estimated separately, without adding
+full runtimes to measured partial sessions. Missing runtimes remain explicit.
+The backend owns the server-bound import and its lifecycle. It authenticates server
+managers, streams the export to a bounded private temporary file, and reads SQLite
+in a worker. Only accounts, aggregate rows and the history watermark are atomically
+saved in the existing application SQLite database; the full export is removed.
+Import limits are 1 GiB compressed, 4 GiB extracted SQLite, and five minutes per task.
+Saved copies survive restarts, while jobs and credentials remain in memory. Shutdown
+cancels active imports and cleans up temporary files. Query polls only active jobs
+and invalidates reports after a successful import. A failed import retains the prior copy.
+No additional playback-history database or metadata cache is maintained.
 Settings uses one section list for its desktop sidebar and mobile picker. Watch
 history renders the same loaded records as a desktop table or compact mobile
 entries; the chart keeps the full selected interval visible with sparse date labels.

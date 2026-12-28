@@ -18,6 +18,7 @@ vi.mock("shared/api/backend", () => ({
   getBackendURL: () => "",
 }));
 const transport = vi.mocked(ProxiedRequest);
+const snapshots = vi.spyOn(axios, "request");
 const range = reportRange("30d", new Date("2026-12-27T12:00:00Z"));
 const statistic = {
   accountID: 1,
@@ -55,6 +56,10 @@ const session: CapturedPlexSession = {
 };
 beforeEach(() => {
   vi.clearAllMocks();
+  snapshots.mockResolvedValue({
+    status: 200,
+    data: { snapshot: null, rows: [] },
+  });
   vi.mocked(session.assertCurrent).mockImplementation(() => {});
 });
 
@@ -266,9 +271,144 @@ it("keeps a successful empty native report without estimating from another sourc
       range,
       new AbortController().signal,
     ),
-  ).toEqual({ source: "plex", rows: [] });
+  ).toEqual({ source: "plex", rows: [], accounts: [] });
   expect(transport).toHaveBeenCalledTimes(1);
 });
+
+it("retains the native report's own account directory, including non-Home users", async () => {
+  transport.mockResolvedValue({
+    status: 200,
+    data: {
+      MediaContainer: {
+        size: 1,
+        StatisticsMedia: [statistic],
+        Account: [{ id: 42, name: "Outside Home" }],
+      },
+    },
+  });
+  const report = await createPlaybackReportsApi(session).statistics(
+    range,
+    new AbortController().signal,
+  );
+  expect(report.accounts).toEqual([{ id: "42", name: "Outside Home" }]);
+  expect(snapshots).not.toHaveBeenCalled();
+});
+
+const snapshot = {
+  serverId: "server",
+  importedAt: Date.UTC(2026, 11, 26, 12),
+  historyId: 1,
+  historyAt: statistic.at,
+  rowCount: 1,
+  accounts: [{ id: "42", name: "Outside Home" }],
+};
+const savedRow = {
+  accountId: "42",
+  deviceId: "2",
+  at: statistic.at,
+  timespan: 3,
+  type: 1,
+  plays: 0,
+  seconds: 68,
+};
+
+it("uses measured saved statistics and estimates only history beyond its watermark, including same-second entries", async () => {
+  snapshots.mockResolvedValue({
+    status: 200,
+    data: { snapshot, rows: [savedRow] },
+  });
+  transport.mockImplementation(async (path) => {
+    if (path.startsWith("/statistics/media")) return { status: 404, data: {} };
+    if (path.startsWith("/status/sessions/history"))
+      return {
+        status: 200,
+        data: envelope("Metadata", [
+          { ...history, duration: 7200000 },
+          {
+            ...history,
+            accountID: 42,
+            historyKey: "/status/sessions/history/2",
+            duration: 60000,
+          },
+        ]),
+      };
+    throw new Error("Unexpected metadata resolution");
+  });
+  const report = await createPlaybackReportsApi(session).statistics(
+    range,
+    new AbortController().signal,
+  );
+  expect(report.source).toBe("snapshot");
+  expect(report.accounts).toEqual(snapshot.accounts);
+  expect(summarizePlayback(report.rows)).toMatchObject({
+    seconds: 68,
+    plays: 0,
+  });
+  expect(summarizePlayback(report.newerHistory!.rows)).toMatchObject({
+    seconds: 60,
+    plays: 1,
+  });
+  const path = transport.mock.calls.find(([p]) =>
+    p.startsWith("/status/sessions/history"),
+  )![0];
+  expect(new URL(path, "http://fixture").searchParams.get("viewedAt>")).toBe(
+    String(snapshot.historyAt),
+  );
+  expect(snapshots.mock.calls[0][0].headers).toEqual({
+    "X-Plex-Token": "captured-token",
+  });
+});
+
+it("keeps saved totals when newer history fails", async () => {
+  snapshots.mockResolvedValue({
+    status: 200,
+    data: { snapshot, rows: [savedRow] },
+  });
+  transport.mockImplementation(async (path) => ({
+    status: path.startsWith("/statistics/media") ? 403 : 503,
+    data: {},
+  }));
+  const report = await createPlaybackReportsApi(session).statistics(
+    range,
+    new AbortController().signal,
+  );
+  expect(report.rows).toEqual([savedRow]);
+  expect(report.newerHistory?.error).toContain("503");
+});
+
+it("does not accept a saved copy from another server", async () => {
+  snapshots.mockResolvedValue({
+    status: 200,
+    data: { snapshot: { ...snapshot, serverId: "other" }, rows: [savedRow] },
+  });
+  transport.mockResolvedValue({ status: 404, data: {} });
+  await expect(
+    createPlaybackReportsApi(session).statistics(
+      range,
+      new AbortController().signal,
+    ),
+  ).rejects.toThrow("invalid saved playback statistics");
+  expect(transport).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  { snapshot, rows: undefined },
+  { snapshot: { ...snapshot, accounts: undefined }, rows: [savedRow] },
+  { snapshot: { ...snapshot, rowCount: 2 }, rows: [savedRow, savedRow] },
+  { snapshot: { ...snapshot, rowCount: 0 }, rows: [savedRow] },
+])(
+  "rejects incomplete or duplicated saved reports instead of publishing zero or doubled totals",
+  async (payload) => {
+    snapshots.mockResolvedValue({ status: 200, data: payload });
+    transport.mockResolvedValue({ status: 404, data: {} });
+    await expect(
+      createPlaybackReportsApi(session).statistics(
+        range,
+        new AbortController().signal,
+      ),
+    ).rejects.toThrow("invalid saved playback statistics");
+  },
+);
 
 it.each([401, 500, 503])(
   "does not replace authentication or transient native failures (HTTP %s) with estimates",
@@ -590,3 +730,4 @@ it("preserves access errors and rejects responses from an obsolete session", asy
     createPlaybackReportsApi(session).accounts(new AbortController().signal),
   ).rejects.toThrow("Changed session");
 });
+import axios from "axios";

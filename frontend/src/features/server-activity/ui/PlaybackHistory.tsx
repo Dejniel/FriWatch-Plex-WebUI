@@ -11,7 +11,6 @@ import { useLibraries } from "entities/library/model";
 import {
   type PlaybackAccount,
   type ReportFilters,
-  type ReportRange,
   type ReportUpdate,
 } from "../model/playbackReports";
 import { usePlaybackHistory } from "../model/usePlaybackReports";
@@ -20,16 +19,15 @@ import { PlaybackHistoryEntries } from "./PlaybackHistoryEntries";
 
 export function PlaybackHistory({
   filters,
-  range,
+  model,
   accounts,
   change,
 }: {
   filters: ReportFilters;
-  range: ReportRange;
+  model: ReturnType<typeof usePlaybackHistory>;
   accounts: PlaybackAccount[];
   change: (patch: ReportUpdate) => void;
 }) {
-  const model = usePlaybackHistory(filters, range);
   const libraries = useLibraries();
   const names = new Map(
     libraries.data?.map((library) => [library.key, library.title]),

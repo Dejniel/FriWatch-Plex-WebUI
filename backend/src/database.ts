@@ -2,6 +2,7 @@ import Sqlite from 'better-sqlite3';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DATABASE_PATH } from './databaseConfig.js';
+import { createPlaybackStatisticsStore } from './playbackStatisticsStore.js';
 
 interface UserOption {
     userUid: string;
@@ -32,6 +33,7 @@ export function createDatabase(filename = DATABASE_PATH) {
             RETURNING userUid, key, value
         `);
         return {
+            playbackStatistics: createPlaybackStatisticsStore(sqlite),
             getOptions: (userUid: string) => list.all(userUid),
             getOption: (userUid: string, key: string) => get.get(userUid, key),
             setOption: (userUid: string, key: string, value: string) => set.get(userUid, key, value)!,
@@ -43,4 +45,4 @@ export function createDatabase(filename = DATABASE_PATH) {
     }
 }
 
-export type UserOptionsDatabase = ReturnType<typeof createDatabase>;
+export type ApplicationDatabase = ReturnType<typeof createDatabase>;

@@ -31,12 +31,6 @@ and the actions below remain planned.
 
 ## Later
 
-### Playback statistics
-
-- Read Plex's native historical aggregates through a database export or direct
-  read-only access to its SQLite file. Evaluate export cost on larger libraries
-  and reuse the report model, replacing full-runtime history estimates where possible.
-
 ### Smart lists
 
 - Add creation and editing of smart playlist/collection rules, with Plex

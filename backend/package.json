@@ -6,17 +6,19 @@
   "dependencies": {
     "@friwatch/contracts": "file:../contracts",
     "axios": "^1.23.0",
+    "better-sqlite3": "13.0.3",
     "express": "^5.3.0",
     "fast-xml-parser": "^5.12.1",
     "socket.io": "^4.8.4",
-    "better-sqlite3": "13.0.3"
+    "yauzl": "^3.4.0"
   },
   "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
     "@types/express": "^5.0.6",
     "@types/node": "^26.6.4",
-    "typescript": "7.0.2",
-    "@types/better-sqlite3": "^9.6.0",
-    "oxlint": "^1.86.0"
+    "@types/yauzl": "^3.4.0",
+    "oxlint": "^1.86.0",
+    "typescript": "7.0.2"
   },
   "scripts": {
     "start": "./run.sh",
