@@ -1,7 +1,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter, useLocation } from "react-router-dom";
-import { notifyManager } from "@tanstack/react-query";
+import { focusManager, notifyManager } from "@tanstack/react-query";
 import {
   AuthStorage,
   useAuthSession,
@@ -318,49 +318,71 @@ it("loads the non-Home account directory before a full history estimate finishes
   }
 });
 
-it("shows measured partial time for a saved non-Home account with zero plays", async () => {
-  const snapshot = {
-    serverId: "server",
-    importedAt: 0,
-    historyId: 1,
-    historyAt: stamp,
-    rowCount: 1,
-    accounts: [{ id: "42", name: "Former user" }],
-  };
-  snapshots.mockImplementation(async (config) => ({
-    status: 200,
-    data: config.url?.includes("/rows?")
-      ? {
-          snapshot,
-          rows: [
-            {
-              accountId: "42",
-              deviceId: "1",
-              at: stamp,
-              timespan: 3,
-              type: 1,
-              plays: 0,
-              seconds: 68,
-            },
-          ],
-        }
-      : { snapshot, import: { state: "idle" } },
-  }));
-  const normal = transport.getMockImplementation()!;
-  transport.mockImplementation(async (...args) =>
-    args[0].startsWith("/statistics/media")
-      ? { status: 404, data: {} }
-      : normal(...args),
-  );
-  await render("?account=42");
-  await flush();
-  expect(document.body.textContent).toContain("Saved copy from");
-  expect(document.body.textContent).toContain("Refresh saved statistics");
-  const ranking = document.querySelector('[aria-label="Playback by user"]')!;
-  expect(ranking.textContent).toContain("Former user");
-  expect(ranking.textContent).toContain("<0.1");
-  expect(ranking.textContent).not.toContain("—");
-});
+it.each([false, true])(
+  "keeps measured partial time for a non-Home account with newer unknown runtimes: %s",
+  async (missingRuntime) => {
+    const snapshot = {
+      serverId: "server",
+      importedAt: 0,
+      historyId: 1,
+      historyAt: stamp,
+      rowCount: 1,
+      accounts: [{ id: "42", name: "Former user" }],
+    };
+    snapshots.mockImplementation(async (config) => ({
+      status: 200,
+      data: config.url?.includes("/rows?")
+        ? {
+            snapshot,
+            rows: [
+              {
+                accountId: "42",
+                deviceId: "1",
+                at: stamp,
+                timespan: 3,
+                type: 1,
+                plays: 0,
+                seconds: 68,
+              },
+            ],
+          }
+        : { snapshot, import: { state: "idle" } },
+    }));
+    const normal = transport.getMockImplementation()!;
+    transport.mockImplementation(async (...args) => {
+      if (
+        args[0].startsWith("/statistics/media") ||
+        args[0].startsWith("/library/metadata/")
+      )
+        return { status: 404, data: {} };
+      if (missingRuntime && args[0].startsWith("/status/sessions/history"))
+        return response("Metadata", [
+          {
+            ...history,
+            accountID: 42,
+            historyKey: "/status/sessions/history/2",
+          },
+        ]);
+      return normal(...args);
+    });
+    await render("?account=42");
+    await flush();
+    expect(document.body.textContent).toContain("Saved copy from");
+    expect(document.body.textContent).toContain("Refresh saved statistics");
+    const ranking = document.querySelector('[aria-label="Playback by user"]')!;
+    expect(ranking.textContent).toContain("Former user");
+    expect(ranking.textContent).toContain("<0.1");
+    expect(ranking.textContent).not.toContain("—");
+    expect(
+      document.body.textContent?.includes(
+        "Runtime unavailable for 1 of 1 history entries",
+      ),
+    ).toBe(missingRuntime);
+    expect(ranking.textContent?.includes("1 without runtime")).toBe(
+      missingRuntime,
+    );
+  },
+);
 
 it("hides database import when the native statistics API is available", async () => {
   await render();
@@ -511,32 +533,42 @@ it("cancels the estimate when leaving statistics without cancelling the new hist
   );
 });
 
-it("drops obsolete estimate errors when the native API becomes available", async () => {
-  let native = false;
-  const normal = transport.getMockImplementation()!;
-  transport.mockImplementation(async (...args) => {
-    if (args[0].startsWith("/statistics/media"))
-      return native
-        ? response("StatisticsMedia", [statistic])
-        : { status: 404, data: {} };
-    if (args[0].startsWith("/status/sessions/history"))
-      return { status: 503, data: {} };
-    return normal(...args);
-  });
-  await render();
-  await flush();
-  expect(document.body.textContent).toContain("503");
-  native = true;
-  await act(async () => {
-    await serverQueryClient.invalidateQueries({
-      predicate: (query) => query.queryKey.includes("statistics"),
+it.each([false, true])(
+  "drops obsolete estimates and errors when the native API becomes available, history error: %s",
+  async (historyError) => {
+    let native = false;
+    const normal = transport.getMockImplementation()!;
+    transport.mockImplementation(async (...args) => {
+      if (args[0].startsWith("/statistics/media"))
+        return native
+          ? response("StatisticsMedia", [statistic])
+          : { status: 404, data: {} };
+      if (args[0].startsWith("/status/sessions/history"))
+        return historyError
+          ? { status: 503, data: {} }
+          : response("Metadata", [{ ...history, duration: 7200000 }]);
+      return normal(...args);
     });
-  });
-  await flush();
-  expect(document.body.textContent).toContain("Playback hours");
-  expect(document.body.textContent).not.toContain("503");
-  expect(document.body.textContent).not.toContain("Download Plex statistics");
-});
+    await render();
+    await flush();
+    expect(document.body.textContent).toContain(historyError ? "503" : "≈ 2 h");
+    native = true;
+    await act(async () => {
+      await serverQueryClient.invalidateQueries({
+        predicate: (query) => query.queryKey.includes("statistics"),
+      });
+    });
+    await flush();
+    expect(document.body.textContent).toContain("Playback hours");
+    expect(document.body.textContent).not.toContain("503");
+    expect(document.body.textContent).not.toContain("Download Plex statistics");
+    expect(document.body.textContent).not.toContain("h estimated");
+    expect(
+      document.querySelector('section[aria-label="Playback hours"]')
+        ?.textContent,
+    ).toBe("Playback hours1 h");
+  },
+);
 
 it("imports once, polls the job and replaces estimates with the saved report", async () => {
   let requested = false,
@@ -791,6 +823,156 @@ it("refreshes a completed import after a lost acknowledgement and a cancelled in
   }
 });
 
+it("updates the whole saved report from API history automatically and replaces estimates after import", async () => {
+  vi.useRealTimers();
+  vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+  vi.setSystemTime(new Date("2026-12-27T12:00:00Z"));
+  focusManager.setFocused(true);
+  let added = false,
+    requested = false,
+    imported = false;
+  const saved = {
+    serverId: "server",
+    importedAt: Date.now() - 3_600_000,
+    historyId: 1,
+    historyAt: stamp,
+    rowCount: 1,
+    accounts: [
+      { id: "1", name: "Owner" },
+      { id: "2", name: "Alice" },
+    ],
+  };
+  const completed = {
+    ...saved,
+    importedAt: Date.now(),
+    historyId: 3,
+    historyAt: stamp + 7200,
+    rowCount: 2,
+  };
+  const measured = {
+    accountId: "1",
+    deviceId: "1",
+    at: stamp,
+    timespan: 3,
+    type: 1,
+    plays: 1,
+    seconds: 3600,
+  };
+  snapshots.mockImplementation(async (config) => {
+    if (config.method === "POST") {
+      requested = true;
+      return {
+        status: 202,
+        data: { snapshot: saved, import: { state: "running" } },
+      };
+    }
+    if (config.url?.includes("/rows?"))
+      return {
+        status: 200,
+        data: {
+          snapshot: imported ? completed : saved,
+          rows: imported
+            ? [
+                { ...measured, plays: 2, seconds: 4500 },
+                { ...measured, accountId: "2", seconds: 4500 },
+              ]
+            : [measured],
+        },
+      };
+    if (requested) imported = true;
+    return {
+      status: 200,
+      data: {
+        snapshot: imported ? completed : saved,
+        import: { state: "idle" },
+      },
+    };
+  });
+  const normal = transport.getMockImplementation()!;
+  transport.mockImplementation(async (...args) => {
+    if (args[0].startsWith("/statistics/media"))
+      return { status: 404, data: {} };
+    if (args[0].startsWith("/status/sessions/history")) {
+      const params = new URL(args[0], "http://fixture").searchParams;
+      const entries = [
+        { ...history, accountID: 1, duration: 3600000 },
+        ...(added
+          ? [
+              {
+                ...history,
+                historyKey: "/status/sessions/history/2",
+                accountID: 1,
+                viewedAt: stamp + 3600,
+                duration: 1800000,
+              },
+              {
+                ...history,
+                historyKey: "/status/sessions/history/3",
+                viewedAt: stamp + 7200,
+                duration: 7200000,
+              },
+            ]
+          : []),
+      ].filter(
+        (entry) =>
+          entry.viewedAt >= Number(params.get("viewedAt>")) &&
+          entry.viewedAt <= Number(params.get("viewedAt<")) &&
+          (!params.get("accountID") ||
+            String(entry.accountID) === params.get("accountID")),
+      );
+      return response("Metadata", entries);
+    }
+    return normal(...args);
+  });
+  const metric = (label: string) =>
+    document.querySelector(`section[aria-label="${label}"]`)!.textContent;
+  try {
+    await render();
+    expect(metric("Playback hours")).toContain("1 h");
+    expect(document.body.textContent).not.toContain(
+      "Includes watch history estimates",
+    );
+    added = true;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300_001);
+    });
+    await flush();
+    expect(metric("Playback hours")).toContain("≈ 3.5 h");
+    expect(metric("Playback hours")).toContain("2.5 h estimated");
+    expect(metric("Plays")).toContain("2 from newer watch history");
+    expect(metric("Active users")).toContain("2");
+    const ranking = document.querySelector('[aria-label="Playback by user"]')!;
+    const rows = [...ranking.querySelectorAll("tbody tr")];
+    expect(rows[0].textContent).toContain("Alice");
+    expect(rows[0].textContent).toContain("2 h estimated");
+    expect(rows[1].textContent).toContain("≈ 1.5");
+    expect(
+      document.querySelector(
+        '[aria-label="Playback hours over time"] [role="listitem"][aria-label*="1 h measured, 2.5 h estimated"]',
+      ),
+    ).not.toBeNull();
+    expect(
+      snapshots.mock.calls.filter(([config]) => config.method === "POST"),
+    ).toHaveLength(0);
+    await click("Refresh saved statistics");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2001);
+    });
+    await flush();
+    expect(metric("Playback hours")).toContain("2.5 h");
+    expect(metric("Playback hours")).not.toContain("≈");
+    expect(document.body.textContent).not.toContain(
+      "Includes watch history estimates",
+    );
+    expect(ranking.textContent).not.toContain("h estimated");
+    expect(
+      snapshots.mock.calls.filter(([config]) => config.method === "POST"),
+    ).toHaveLength(1);
+  } finally {
+    focusManager.setFocused(undefined);
+  }
+});
+
 it("shows clearly labelled history estimates when native statistics are unavailable", async () => {
   useServerSession.setState({
     server: {
@@ -843,7 +1025,7 @@ it("counts plays with unavailable runtimes without presenting unknown hours as z
   await render();
   expect(document.body.textContent).toContain("Estimated from watch history");
   expect(document.body.textContent).toContain(
-    "Runtime unavailable for 1 of 1 plays",
+    "Runtime unavailable for 1 of 1 history entries",
   );
   expect(document.body.textContent).not.toContain("0 h");
   expect(document.body.textContent).not.toContain("No playback statistics");

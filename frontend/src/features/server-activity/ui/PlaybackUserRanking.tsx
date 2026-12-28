@@ -13,6 +13,7 @@ import {
 import {
   accountName,
   playbackHours,
+  hasPlaybackTime,
   type PlaybackAccount,
   type PlaybackSummary,
 } from "../model/playbackReports";
@@ -50,7 +51,7 @@ export function PlaybackUserRanking({
           <TableBody>
             {users.map((user) => {
               const name = accountName(accounts, user.accountId);
-              const hasTime = !estimated || user.missingDurations < user.plays;
+              const hasTime = hasPlaybackTime(user);
               return (
                 <TableRow key={user.accountId}>
                   <TableCell sx={{ minWidth: "5rem" }}>
@@ -92,10 +93,30 @@ export function PlaybackUserRanking({
                     </Button>
                   </TableCell>
                   <TableCell align="right">
-                    {hasTime ? playbackHours(user.seconds) : "—"}
+                    {hasTime
+                      ? `${user.estimatedPlays ? "≈ " : ""}${playbackHours(user.seconds)}`
+                      : "—"}
+                    {user.estimatedSeconds > 0 && (
+                      <Typography
+                        variant="caption"
+                        color="text.secondary"
+                        sx={{ display: "block" }}
+                      >
+                        {playbackHours(user.estimatedSeconds)} h estimated
+                      </Typography>
+                    )}
                   </TableCell>
                   <TableCell align="right">
                     {user.plays.toLocaleString()}
+                    {user.missingDurations > 0 && (
+                      <Typography
+                        variant="caption"
+                        color="text.secondary"
+                        sx={{ display: "block" }}
+                      >
+                        {user.missingDurations} without runtime
+                      </Typography>
+                    )}
                   </TableCell>
                   <TableCell align="right">
                     {hasTime

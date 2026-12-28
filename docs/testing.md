@@ -168,7 +168,11 @@ server identity, denied access, duplicate starts, and shutdown during import.
 Failures must retain the previous copy and remove temporary full database files.
 Native statistics keep precedence and hide the import controls. Without a saved
 copy, history estimates remain labelled. New history after import uses both its
-ID and timestamp, including equal timestamps, and stays separate from measured time.
+ID and timestamp, including equal timestamps, and supplements totals, ranking and
+chart with labelled estimates. Let polling discover new history without an import;
+check user filters, ranking order, striped chart segments and missing runtimes
+alongside measured partial time. Import again: the measured copy and new watermark
+must replace previous estimates without retaining or adding the old tail twice.
 Verify full paging, repeated plays, unavailable runtimes and cancellation; failed
 reads must not publish incomplete totals. A failed newer-history read must retain
 the measured report with a warning. Hold newer history and import-status reads:

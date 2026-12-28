@@ -32,6 +32,7 @@ export interface PlaybackStatisticPoint {
   plays: number;
   seconds: number;
   missingDurations?: number;
+  estimated?: boolean;
 }
 export type PlaybackStatisticsSource =
   | { source: "plex"; rows: PlaybackStatistic[]; accounts: PlaybackAccount[] }
@@ -124,33 +125,53 @@ export function summarizePlayback(
       seconds: number;
       plays: number;
       missingDurations: number;
+      estimatedSeconds: number;
+      estimatedPlays: number;
     }
   >();
-  const buckets = new Map<number, number>();
+  const buckets = new Map<
+    number,
+    { seconds: number; estimatedSeconds: number }
+  >();
   let seconds = 0,
     plays = 0,
-    missingDurations = 0;
+    missingDurations = 0,
+    estimatedSeconds = 0,
+    estimatedPlays = 0;
   for (const row of rows) {
     if (account && row.accountId !== account) continue;
+    const estimatedTime = row.estimated ? row.seconds : 0;
+    const estimatedCount = row.estimated ? row.plays : 0;
     seconds += row.seconds;
     plays += row.plays;
     missingDurations += row.missingDurations ?? 0;
+    estimatedSeconds += estimatedTime;
+    estimatedPlays += estimatedCount;
     const user = users.get(row.accountId) ?? {
       accountId: row.accountId,
       seconds: 0,
       plays: 0,
       missingDurations: 0,
+      estimatedSeconds: 0,
+      estimatedPlays: 0,
     };
     user.seconds += row.seconds;
     user.plays += row.plays;
     user.missingDurations += row.missingDurations ?? 0;
+    user.estimatedSeconds += estimatedTime;
+    user.estimatedPlays += estimatedCount;
     users.set(row.accountId, user);
-    buckets.set(row.at, (buckets.get(row.at) ?? 0) + row.seconds);
+    const bucket = buckets.get(row.at) ?? { seconds: 0, estimatedSeconds: 0 };
+    bucket.seconds += row.seconds;
+    bucket.estimatedSeconds += estimatedTime;
+    buckets.set(row.at, bucket);
   }
   return {
     seconds,
     plays,
     missingDurations,
+    estimatedSeconds,
+    estimatedPlays,
     users: [...users.values()]
       .filter((user) => user.seconds || user.plays)
       .sort(
@@ -161,7 +182,7 @@ export function summarizePlayback(
       ),
     buckets: [...buckets]
       .sort(([a], [b]) => a - b)
-      .map(([at, seconds]) => ({ at, seconds })),
+      .map(([at, values]) => ({ at, ...values })),
   };
 }
 export type PlaybackSummary = ReturnType<typeof summarizePlayback>;
@@ -181,6 +202,7 @@ export function estimateHistoryStatistics(
       plays: 0,
       seconds: 0,
       missingDurations: 0,
+      estimated: true,
     };
     const duration =
       item.duration ||
@@ -210,22 +232,41 @@ export function playbackHours(seconds: number) {
     ? `<${format.format(0.1)}`
     : format.format(seconds / 3600);
 }
+export function hasPlaybackTime(
+  totals: Pick<PlaybackSummary, "seconds" | "plays" | "missingDurations">,
+) {
+  return (
+    totals.seconds > 0 ||
+    totals.plays === 0 ||
+    totals.missingDurations < totals.plays
+  );
+}
 export function playbackTimeline(
-  buckets: { at: number; seconds: number }[],
+  buckets: { at: number; seconds: number; estimatedSeconds?: number }[],
   range: ReportRange,
 ) {
   if (!buckets.length) return [];
   const start = (at: number) => playbackBucket(at, range.timespan);
-  const values = new Map<number, number>();
+  const values = new Map<
+    number,
+    { seconds: number; estimatedSeconds: number }
+  >();
   for (const bucket of buckets) {
     const at = start(bucket.at);
-    values.set(at, (values.get(at) ?? 0) + bucket.seconds);
+    const value = values.get(at) ?? { seconds: 0, estimatedSeconds: 0 };
+    value.seconds += bucket.seconds;
+    value.estimatedSeconds += bucket.estimatedSeconds ?? 0;
+    values.set(at, value);
   }
   const cursor = new Date(start(range.from || buckets[0].at) * 1000);
-  const result: { at: number; seconds: number }[] = [];
+  const result: { at: number; seconds: number; estimatedSeconds: number }[] =
+    [];
   while (cursor.getTime() / 1000 < range.until) {
     const at = cursor.getTime() / 1000;
-    result.push({ at, seconds: values.get(at) ?? 0 });
+    result.push({
+      at,
+      ...(values.get(at) ?? { seconds: 0, estimatedSeconds: 0 }),
+    });
     if (range.timespan === 0) cursor.setFullYear(cursor.getFullYear() + 1);
     else if (range.timespan === 1) cursor.setMonth(cursor.getMonth() + 1);
     else cursor.setDate(cursor.getDate() + 1);

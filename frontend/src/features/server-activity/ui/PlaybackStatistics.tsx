@@ -10,6 +10,7 @@ import {
 import { playbackReportError } from "../api/playbackReports";
 import {
   playbackHours,
+  hasPlaybackTime,
   type PlaybackAccount,
   type ReportRange,
 } from "../model/playbackReports";
@@ -28,17 +29,9 @@ export function PlaybackStatistics({
   accounts: PlaybackAccount[];
   history: (account: string) => void;
 }) {
-  const {
-    query,
-    estimates,
-    summary,
-    estimated,
-    newerSummary,
-    snapshot,
-    hasData,
-  } = model;
-  const hasTime =
-    summary.plays === 0 || summary.missingDurations < summary.plays;
+  const { query, estimates, summary, estimated, snapshot, hasData } = model;
+  const hasTime = hasPlaybackTime(summary);
+  const includesEstimates = estimated || summary.estimatedPlays > 0;
   return (
     <>
       {(query.isFetching || (estimated && estimates.isFetching)) && (
@@ -88,39 +81,65 @@ export function PlaybackStatistics({
             {[
               [
                 estimated ? "Estimated playback hours" : "Playback hours",
-                hasTime ? `${playbackHours(summary.seconds)} h` : "—",
+                hasTime
+                  ? `${includesEstimates ? "≈ " : ""}${playbackHours(summary.seconds)} h`
+                  : "—",
+                snapshot && summary.estimatedSeconds > 0
+                  ? `${playbackHours(summary.estimatedSeconds)} h estimated`
+                  : undefined,
               ],
-              ["Plays", summary.plays.toLocaleString()],
+              [
+                "Plays",
+                summary.plays.toLocaleString(),
+                snapshot && summary.estimatedPlays > 0
+                  ? `${summary.estimatedPlays.toLocaleString()} from newer watch history`
+                  : undefined,
+              ],
               ["Active users", String(summary.users.length)],
-            ].map(([label, value]) => (
-              <Paper key={label} variant="outlined" sx={{ p: 2, minWidth: 0 }}>
+            ].map(([label, value, detail]) => (
+              <Paper
+                key={label}
+                component="section"
+                aria-label={label}
+                variant="outlined"
+                sx={{ p: 2, minWidth: 0 }}
+              >
                 <Typography color="text.secondary">{label}</Typography>
                 <Typography variant="h4" sx={{ overflowWrap: "anywhere" }}>
                   {value}
                 </Typography>
+                {detail && (
+                  <Typography variant="body2" color="text.secondary">
+                    {detail}
+                  </Typography>
+                )}
               </Paper>
             ))}
           </Box>
-          {estimated ? (
+          {includesEstimates && (
             <Alert severity="info" sx={{ mb: 3 }}>
-              <AlertTitle>Estimated from watch history</AlertTitle>
-              Hours use full title runtimes, not measured viewing time. Pauses,
-              seeking and partial viewing are not reflected. Only history
-              retained by Plex is included.
+              <AlertTitle>
+                {estimated
+                  ? "Estimated from watch history"
+                  : "Includes watch history estimates"}
+              </AlertTitle>
+              {estimated
+                ? "Hours use full title runtimes, not measured viewing time. Pauses, seeking and partial viewing are not reflected. Only history retained by Plex is included."
+                : "Newer history is added using full title runtimes; partial or overlapping sessions can overstate time. Refresh saved statistics to replace estimates with measured data."}
               {summary.missingDurations > 0 && (
                 <Box component="p" sx={{ mb: 0 }}>
                   Runtime unavailable for {summary.missingDurations} of{" "}
-                  {summary.plays} plays. Those plays are counted but excluded
-                  from estimated hours.
+                  {summary.estimatedPlays} history entries. Those plays are
+                  counted but excluded from estimated hours.
                 </Box>
               )}
             </Alert>
-          ) : (
+          )}
+          {!estimated && (
             <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
-              Time reported by Plex, summed across users and devices. Only data
-              retained by your server is included.
-              {snapshot &&
-                ` Saved copy from ${new Date(snapshot.importedAt).toLocaleString()}.`}
+              {snapshot
+                ? `Saved copy from ${new Date(snapshot.importedAt).toLocaleString()}. Newer watch history is checked automatically every five minutes while this view is open.`
+                : "Time reported by Plex, summed across users and devices. Only data retained by your server is included."}
             </Typography>
           )}
           {snapshot && estimates.isFetching && (
@@ -128,19 +147,6 @@ export function PlaybackStatistics({
               aria-label="Loading newer watch history"
               sx={{ mb: 2 }}
             />
-          )}
-          {newerSummary && newerSummary.plays > 0 && (
-            <Alert severity="info" sx={{ mb: 3 }}>
-              <AlertTitle>New watch history since the saved copy</AlertTitle>
-              {newerSummary.plays} new history entries ·{" "}
-              {newerSummary.missingDurations < newerSummary.plays
-                ? `${playbackHours(newerSummary.seconds)} h in estimated full title runtimes.`
-                : "Title runtimes unavailable."}{" "}
-              This is shown separately from measured time because ongoing
-              sessions may already be partly included in the saved copy.
-              {newerSummary.missingDurations > 0 &&
-                ` Runtime unavailable for ${newerSummary.missingDurations} entries.`}
-            </Alert>
           )}
           {summary.users.length > 0 ? (
             <>

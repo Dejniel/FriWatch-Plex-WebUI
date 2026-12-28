@@ -4,6 +4,7 @@ import {
   activityTab,
   estimateHistoryStatistics,
   playbackHours,
+  hasPlaybackTime,
   playbackTimeline,
   readReportFilters,
   reportRange,
@@ -62,8 +63,22 @@ it("sums user-hours across devices and simultaneous viewers using seconds, not m
   expect(summary.seconds).toBe(12600);
   expect(summary.plays).toBe(5);
   expect(summary.users).toEqual([
-    { accountId: "2", seconds: 7200, plays: 3, missingDurations: 0 },
-    { accountId: "1", seconds: 5400, plays: 2, missingDurations: 0 },
+    {
+      accountId: "2",
+      seconds: 7200,
+      plays: 3,
+      missingDurations: 0,
+      estimatedSeconds: 0,
+      estimatedPlays: 0,
+    },
+    {
+      accountId: "1",
+      seconds: 5400,
+      plays: 2,
+      missingDurations: 0,
+      estimatedSeconds: 0,
+      estimatedPlays: 0,
+    },
   ]);
   expect(playbackHours(summary.seconds)).toBe(
     new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }).format(3.5),
@@ -99,7 +114,9 @@ it("estimates repeated history plays by full runtimes and keeps missing duration
     seconds: 14430,
     missingDurations: 2,
   });
-  expect(summary.buckets).toEqual([{ at, seconds: 14430 }]);
+  expect(summary.buckets).toEqual([
+    { at, seconds: 14430, estimatedSeconds: 14430 },
+  ]);
   expect(summarizePlayback(rows, "1")).toMatchObject({
     plays: 2,
     seconds: 14400,
@@ -110,6 +127,69 @@ it("estimates repeated history plays by full runtimes and keeps missing duration
     seconds: 30,
     missingDurations: 2,
   });
+});
+
+it("combines measured and estimated hours consistently across totals, ranking, periods and user filters", () => {
+  const rows = [
+    row,
+    { ...row, accountId: "2", seconds: 5400 },
+    { ...row, seconds: 7200, estimated: true },
+    { ...row, accountId: "3", seconds: 1800, estimated: true },
+  ];
+  const summary = summarizePlayback(rows);
+  expect(summary).toMatchObject({
+    seconds: 18000,
+    plays: 4,
+    estimatedSeconds: 9000,
+    estimatedPlays: 2,
+  });
+  expect(summary.users.map((user) => user.accountId)).toEqual(["1", "2", "3"]);
+  expect(summary.users[0]).toMatchObject({
+    seconds: 10800,
+    estimatedSeconds: 7200,
+  });
+  expect(summary.buckets).toEqual([
+    { at, seconds: 18000, estimatedSeconds: 9000 },
+  ]);
+  expect(
+    playbackTimeline(summary.buckets, reportRange("30d", now)).reduce(
+      (totals, bucket) => ({
+        seconds: totals.seconds + bucket.seconds,
+        estimatedSeconds: totals.estimatedSeconds + bucket.estimatedSeconds,
+      }),
+      { seconds: 0, estimatedSeconds: 0 },
+    ),
+  ).toEqual({ seconds: 18000, estimatedSeconds: 9000 });
+  expect(summarizePlayback(rows, "1")).toMatchObject({
+    seconds: 10800,
+    plays: 2,
+    estimatedSeconds: 7200,
+    estimatedPlays: 1,
+  });
+  expect(summarizePlayback(rows, "2").estimatedPlays).toBe(0);
+});
+
+it("keeps measured partial time when every newer runtime is unavailable", () => {
+  const summary = summarizePlayback([
+    { ...row, seconds: 68, plays: 0 },
+    { ...row, seconds: 0, plays: 1, missingDurations: 1, estimated: true },
+  ]);
+  expect(summary).toMatchObject({
+    seconds: 68,
+    plays: 1,
+    estimatedSeconds: 0,
+    estimatedPlays: 1,
+    missingDurations: 1,
+  });
+  expect(hasPlaybackTime(summary)).toBe(true);
+  expect(hasPlaybackTime(summary.users[0])).toBe(true);
+  expect(
+    hasPlaybackTime(
+      summarizePlayback([
+        { ...row, seconds: 0, plays: 1, missingDurations: 1, estimated: true },
+      ]),
+    ),
+  ).toBe(false);
 });
 
 it.each(["year", "all"] as const)(

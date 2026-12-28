@@ -326,7 +326,13 @@ Live names win; referenced unknown accounts keep their ID, while unused unnamed
 accounts are omitted. Home membership and cloud IDs do not identify report rows.
 Native statistics have precedence over saved aggregates. Without either, checked
 history pages and batched runtimes provide labelled estimates. New history after
-the saved ID/time watermark is estimated separately from measured partial sessions.
+the saved ID/time watermark supplements saved rows in one derived summary. Totals,
+user ranking and calendar buckets retain estimated seconds and entry counts;
+striped chart segments and labels identify estimates. History is checked every
+five minutes while the statistics view is active. A new snapshot replaces the
+measured rows and changes the history watermark, dropping superseded estimates.
+Full runtimes can overstate partial viewing or sessions overlapping the snapshot;
+the combined result is presented as approximate whenever it includes history.
 Only one aggregation resolution is summed. Periods, buckets and labels share the
 browser's local calendar, including daylight-saving transitions. History preserves
 native offsets and a fixed upper boundary, checks totals and duplicate entries,

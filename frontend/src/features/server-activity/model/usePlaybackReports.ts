@@ -175,13 +175,16 @@ export function usePlaybackStatistics(
     },
     serverQueryClient,
   );
-  const estimatedSummary = useMemo(
-    () => summarizePlayback(estimates.data ?? [], account),
-    [estimates.data, account],
+  const rows = useMemo(
+    () => [
+      ...(measured?.rows ?? []),
+      ...(usesHistory ? (estimates.data ?? []) : []),
+    ],
+    [measured?.rows, estimates.data, usesHistory],
   );
-  const measuredSummary = useMemo(
-    () => summarizePlayback(measured?.rows ?? [], account),
-    [measured?.rows, account],
+  const summary = useMemo(
+    () => summarizePlayback(rows, account),
+    [rows, account],
   );
   const estimated = report?.source === "history";
   return {
@@ -191,13 +194,9 @@ export function usePlaybackStatistics(
     source: report?.source,
     snapshot,
     accounts: measured?.accounts ?? [],
-    accountIds: [
-      ...(measured?.rows ?? []),
-      ...(usesHistory ? (estimates.data ?? []) : []),
-    ].map((row) => row.accountId),
+    accountIds: rows.map((row) => row.accountId),
     hasData: Boolean(measured || (estimated && estimates.data)),
-    summary: estimated ? estimatedSummary : measuredSummary,
-    newerSummary: snapshot ? estimatedSummary : undefined,
+    summary,
   };
 }
 

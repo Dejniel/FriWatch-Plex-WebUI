@@ -6,6 +6,12 @@ import {
   type ReportRange,
 } from "../model/playbackReports";
 
+const estimatedBar = {
+  bgcolor: "primary.main",
+  backgroundImage:
+    "repeating-linear-gradient(135deg, transparent, transparent 3px, rgba(0,0,0,.4) 3px, rgba(0,0,0,.4) 6px)",
+};
+
 export function PlaybackHoursChart({
   buckets,
   range,
@@ -19,6 +25,12 @@ export function PlaybackHoursChart({
     ? "Estimated playback hours over time"
     : "Playback hours over time";
   const timeline = playbackTimeline(buckets, range);
+  const includesEstimates = timeline.some(
+    (bucket) => bucket.estimatedSeconds > 0,
+  );
+  const includesMeasured = timeline.some(
+    (bucket) => bucket.seconds > bucket.estimatedSeconds,
+  );
   const maximum = Math.max(1, ...timeline.map((bucket) => bucket.seconds));
   const ticks = timeline.length
     ? [
@@ -39,6 +51,32 @@ export function PlaybackHoursChart({
       <Typography variant="h6" component="h2">
         {title}
       </Typography>
+      {includesEstimates && (
+        <Box sx={{ display: "flex", flexWrap: "wrap", gap: 2, mt: 1 }}>
+          {[...(includesMeasured ? ["Measured"] : []), "Estimated"].map(
+            (label) => (
+              <Box
+                key={label}
+                sx={{ display: "flex", alignItems: "center", gap: 1 }}
+              >
+                <Box
+                  aria-hidden
+                  sx={{
+                    width: "1rem",
+                    height: "0.75rem",
+                    borderRadius: 0.5,
+                    bgcolor: "primary.main",
+                    ...(label === "Estimated" ? estimatedBar : {}),
+                  }}
+                />
+                <Typography variant="caption" color="text.secondary">
+                  {label}
+                </Typography>
+              </Box>
+            ),
+          )}
+        </Box>
+      )}
       <Box
         role="list"
         aria-label={title}
@@ -51,7 +89,11 @@ export function PlaybackHoursChart({
         }}
       >
         {timeline.map((bucket) => {
-          const label = `${date.format(bucket.at * 1000)}: ${playbackHours(bucket.seconds)} h`;
+          const hours = `${bucket.estimatedSeconds ? "≈ " : ""}${playbackHours(bucket.seconds)} h`;
+          const breakdown = includesEstimates
+            ? ` (${playbackHours(bucket.seconds - bucket.estimatedSeconds)} h measured, ${playbackHours(bucket.estimatedSeconds)} h estimated)`
+            : "";
+          const label = `${date.format(bucket.at * 1000)}: ${hours}${breakdown}`;
           return (
             <Tooltip key={bucket.at} title={label}>
               <Box
@@ -78,11 +120,30 @@ export function PlaybackHoursChart({
                   <Box
                     sx={{
                       width: "100%",
-                      bgcolor: "primary.main",
+                      display: "flex",
+                      flexDirection: "column-reverse",
                       height: `${bucket.seconds ? Math.max(1, (bucket.seconds / maximum) * 100) : 0}%`,
                       borderRadius: "3px 3px 0 0",
+                      overflow: "hidden",
                     }}
-                  />
+                  >
+                    <Box
+                      sx={{
+                        bgcolor: "primary.main",
+                        flexGrow: bucket.seconds - bucket.estimatedSeconds,
+                        flexBasis: 0,
+                      }}
+                    />
+                    {bucket.estimatedSeconds > 0 && (
+                      <Box
+                        sx={{
+                          ...estimatedBar,
+                          flexGrow: bucket.estimatedSeconds,
+                          flexBasis: 0,
+                        }}
+                      />
+                    )}
+                  </Box>
                 </Box>
               </Box>
             </Tooltip>
