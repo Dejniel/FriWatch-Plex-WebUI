@@ -165,7 +165,7 @@ it("requests native statistics with captured credentials and an explicit resolut
     status: 200,
     data: envelope("StatisticsMedia", [statistic]),
   });
-  const report = await createPlaybackReportsApi(session).statistics(
+  const report = await createPlaybackReportsApi(session).statisticsSource(
     range,
     new AbortController().signal,
   );
@@ -227,17 +227,16 @@ it.each([403, 404])(
       throw new Error(`Unexpected request: ${path}`);
     });
     const signal = new AbortController().signal;
-    const report = await createPlaybackReportsApi(session).statistics(
-      range,
-      signal,
-    );
-    expect(report.source).toBe("history");
-    expect(summarizePlayback(report.rows)).toMatchObject({
+    const api = createPlaybackReportsApi(session);
+    const report = await api.statisticsSource(range, signal);
+    expect(report).toEqual({ source: "history" });
+    const rows = await api.historyStatistics(range, signal);
+    expect(summarizePlayback(rows)).toMatchObject({
       plays: 5,
       seconds: 21630,
       missingDurations: 1,
     });
-    expect(summarizePlayback(report.rows, "1")).toMatchObject({
+    expect(summarizePlayback(rows, "1")).toMatchObject({
       plays: 2,
       seconds: 14400,
       missingDurations: 0,
@@ -267,7 +266,7 @@ it("keeps a successful empty native report without estimating from another sourc
     data: { MediaContainer: { size: 0 } },
   });
   expect(
-    await createPlaybackReportsApi(session).statistics(
+    await createPlaybackReportsApi(session).statisticsSource(
       range,
       new AbortController().signal,
     ),
@@ -286,11 +285,13 @@ it("retains the native report's own account directory, including non-Home users"
       },
     },
   });
-  const report = await createPlaybackReportsApi(session).statistics(
+  const report = await createPlaybackReportsApi(session).statisticsSource(
     range,
     new AbortController().signal,
   );
-  expect(report.accounts).toEqual([{ id: "42", name: "Outside Home" }]);
+  expect(report).toMatchObject({
+    accounts: [{ id: "42", name: "Outside Home" }],
+  });
   expect(snapshots).not.toHaveBeenCalled();
 });
 
@@ -334,17 +335,24 @@ it("uses measured saved statistics and estimates only history beyond its waterma
       };
     throw new Error("Unexpected metadata resolution");
   });
-  const report = await createPlaybackReportsApi(session).statistics(
+  const api = createPlaybackReportsApi(session);
+  const report = await api.statisticsSource(
     range,
     new AbortController().signal,
   );
-  expect(report.source).toBe("snapshot");
+  if (report.source !== "snapshot")
+    throw new Error("Expected saved statistics");
   expect(report.accounts).toEqual(snapshot.accounts);
   expect(summarizePlayback(report.rows)).toMatchObject({
     seconds: 68,
     plays: 0,
   });
-  expect(summarizePlayback(report.newerHistory!.rows)).toMatchObject({
+  const newer = await api.historyStatistics(
+    range,
+    new AbortController().signal,
+    { id: snapshot.historyId, at: snapshot.historyAt },
+  );
+  expect(summarizePlayback(newer)).toMatchObject({
     seconds: 60,
     plays: 1,
   });
@@ -359,7 +367,7 @@ it("uses measured saved statistics and estimates only history beyond its waterma
   });
 });
 
-it("keeps saved totals when newer history fails", async () => {
+it("returns saved totals without waiting for newer history", async () => {
   snapshots.mockResolvedValue({
     status: 200,
     data: { snapshot, rows: [savedRow] },
@@ -368,12 +376,13 @@ it("keeps saved totals when newer history fails", async () => {
     status: path.startsWith("/statistics/media") ? 403 : 503,
     data: {},
   }));
-  const report = await createPlaybackReportsApi(session).statistics(
+  const api = createPlaybackReportsApi(session);
+  const report = await api.statisticsSource(
     range,
     new AbortController().signal,
   );
-  expect(report.rows).toEqual([savedRow]);
-  expect(report.newerHistory?.error).toContain("503");
+  expect(report).toMatchObject({ source: "snapshot", rows: [savedRow] });
+  expect(transport).toHaveBeenCalledTimes(1);
 });
 
 it("does not accept a saved copy from another server", async () => {
@@ -383,11 +392,11 @@ it("does not accept a saved copy from another server", async () => {
   });
   transport.mockResolvedValue({ status: 404, data: {} });
   await expect(
-    createPlaybackReportsApi(session).statistics(
+    createPlaybackReportsApi(session).statisticsSource(
       range,
       new AbortController().signal,
     ),
-  ).rejects.toThrow("invalid saved playback statistics");
+  ).rejects.toThrow("invalid playback report");
   expect(transport).toHaveBeenCalledTimes(1);
 });
 
@@ -402,11 +411,11 @@ it.each([
     snapshots.mockResolvedValue({ status: 200, data: payload });
     transport.mockResolvedValue({ status: 404, data: {} });
     await expect(
-      createPlaybackReportsApi(session).statistics(
+      createPlaybackReportsApi(session).statisticsSource(
         range,
         new AbortController().signal,
       ),
-    ).rejects.toThrow("invalid saved playback statistics");
+    ).rejects.toThrow("invalid playback report");
   },
 );
 
@@ -415,7 +424,7 @@ it.each([401, 500, 503])(
   async (status) => {
     transport.mockResolvedValue({ status, data: {} });
     await expect(
-      createPlaybackReportsApi(session).statistics(
+      createPlaybackReportsApi(session).statisticsSource(
         range,
         new AbortController().signal,
       ),
@@ -430,11 +439,11 @@ it("does not hide malformed native statistics behind a history estimate", async 
     data: envelope("StatisticsMedia", [{ ...statistic, duration: -1 }]),
   });
   await expect(
-    createPlaybackReportsApi(session).statistics(
+    createPlaybackReportsApi(session).statisticsSource(
       range,
       new AbortController().signal,
     ),
-  ).rejects.toThrow("invalid playback reports");
+  ).rejects.toThrow("invalid playback report");
   expect(transport).toHaveBeenCalledTimes(1);
 });
 
@@ -465,15 +474,18 @@ it("reads all history pages before publishing totals and rejects a changed snaps
     };
   });
   const api = createPlaybackReportsApi(session);
-  const report = await api.statistics(range, new AbortController().signal);
-  expect(summarizePlayback(report.rows)).toMatchObject({
+  const report = await api.historyStatistics(
+    range,
+    new AbortController().signal,
+  );
+  expect(summarizePlayback(report)).toMatchObject({
     plays: 101,
     seconds: 6060,
     missingDurations: 0,
   });
   changed = true;
   await expect(
-    api.statistics(range, new AbortController().signal),
+    api.historyStatistics(range, new AbortController().signal),
   ).rejects.toBeInstanceOf(PlaybackHistoryChangedError);
 });
 
@@ -506,11 +518,11 @@ it("resolves distinct title runtimes in bounded batches", async () => {
       ),
     };
   });
-  const report = await createPlaybackReportsApi(session).statistics(
+  const report = await createPlaybackReportsApi(session).historyStatistics(
     range,
     new AbortController().signal,
   );
-  expect(summarizePlayback(report.rows)).toMatchObject({
+  expect(summarizePlayback(report)).toMatchObject({
     plays: 51,
     seconds: 3060,
     missingDurations: 0,
@@ -548,7 +560,7 @@ it("rejects overlapping history pages instead of double-counting an estimate", a
     };
   });
   await expect(
-    createPlaybackReportsApi(session).statistics(
+    createPlaybackReportsApi(session).historyStatistics(
       range,
       new AbortController().signal,
     ),
@@ -569,9 +581,9 @@ it.each([
       return { status, data: {} };
     });
     const result = await createPlaybackReportsApi(session)
-      .statistics(range, new AbortController().signal)
+      .historyStatistics(range, new AbortController().signal)
       .then(
-        (report) => summarizePlayback(report.rows),
+        (report) => summarizePlayback(report),
         (error) => error,
       );
     expect(result).toMatchObject(expected);
@@ -586,9 +598,12 @@ it("cancels history estimation without publishing partial totals or reading runt
     return { status: 200, data: envelope("Metadata", [history]) };
   });
   await expect(
-    createPlaybackReportsApi(session).statistics(range, controller.signal),
+    createPlaybackReportsApi(session).historyStatistics(
+      range,
+      controller.signal,
+    ),
   ).rejects.toMatchObject({ name: "AbortError" });
-  expect(transport).toHaveBeenCalledTimes(2);
+  expect(transport).toHaveBeenCalledTimes(1);
 });
 
 it("rejects runtime responses after the captured profile changes", async () => {
@@ -607,7 +622,7 @@ it("rejects runtime responses after the captured profile changes", async () => {
     };
   });
   await expect(
-    createPlaybackReportsApi(session).statistics(
+    createPlaybackReportsApi(session).historyStatistics(
       range,
       new AbortController().signal,
     ),

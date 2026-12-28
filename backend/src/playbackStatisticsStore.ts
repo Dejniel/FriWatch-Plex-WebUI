@@ -48,6 +48,9 @@ export function createPlaybackStatisticsStore(sqlite: Sqlite.Database) {
     const deleteRows = sqlite.prepare(
         'DELETE FROM PlaybackStatistic WHERE serverId = ?',
     );
+    const updateCount = sqlite.prepare(
+        'UPDATE PlaybackStatisticsSnapshot SET rowCount = ? WHERE serverId = ?',
+    );
     const insertHeader = sqlite.prepare(`
         INSERT INTO PlaybackStatisticsSnapshot (serverId, importedAt, historyId, historyAt, rowCount, accounts)
         VALUES (@serverId, @importedAt, @historyId, @historyAt, @rowCount, @accounts)
@@ -94,11 +97,7 @@ export function createPlaybackStatisticsStore(sqlite: Sqlite.Database) {
                     insertRow.run({ serverId: snapshot.serverId, ...row });
                     rowCount++;
                 }
-                insertHeader.run({
-                    ...snapshot,
-                    rowCount,
-                    accounts: JSON.stringify(snapshot.accounts),
-                });
+                updateCount.run(rowCount, snapshot.serverId);
             },
         ),
     };

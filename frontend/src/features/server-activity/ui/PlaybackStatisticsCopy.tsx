@@ -4,13 +4,22 @@ import { playbackReportError } from "../api/playbackReports";
 
 export function PlaybackStatisticsCopy({
   model,
+  importedAt,
 }: {
   model: ReturnType<typeof usePlaybackSnapshot>;
+  importedAt?: number;
 }) {
   const { query, mutation } = model;
-  const running = query.data?.import.state === "running";
-  const snapshot = query.data?.snapshot;
+  const job = query.data?.import;
+  const running = job?.state === "running";
+  const savedAt = query.data?.snapshot?.importedAt ?? importedAt;
+  const hasSaved = savedAt !== undefined;
   const error = mutation.error ?? (query.isError ? query.error : undefined);
+  const message = error
+    ? playbackReportError(error)
+    : job?.state === "failed"
+      ? job.error
+      : undefined;
   return (
     <Box sx={{ mb: 3 }}>
       <Box
@@ -23,25 +32,25 @@ export function PlaybackStatisticsCopy({
         >
           {running || mutation.isPending
             ? "Importing statistics…"
-            : snapshot
+            : hasSaved
               ? "Refresh saved statistics"
               : "Download Plex statistics"}
         </Button>
         <Typography variant="body2" color="text.secondary">
-          {snapshot
-            ? `Saved ${new Date(snapshot.importedAt).toLocaleString()}`
+          {hasSaved
+            ? `Saved ${new Date(savedAt).toLocaleString()}`
             : "Save measured viewing time from your Plex server."}
         </Typography>
       </Box>
       {running && (
         <LinearProgress aria-label="Importing Plex statistics" sx={{ mt: 2 }} />
       )}
-      {(query.data?.import.error || error) && (
+      {message && (
         <Alert severity="warning" sx={{ mt: 2 }}>
-          {error ? playbackReportError(error) : query.data?.import.error}
+          {message}
         </Alert>
       )}
-      {!snapshot && (
+      {!hasSaved && (
         <Typography
           variant="caption"
           color="text.secondary"

@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
-import { createPlaybackSnapshotApi } from "../api/playbackSnapshot";
 import {
   capturePlexSession,
   useActiveServerScope,
@@ -14,6 +13,7 @@ import {
 import { activityContext, activityKeys } from "./activityState";
 import {
   summarizePlayback,
+  mergePlaybackAccounts,
   reportRange,
   type HistoryCursor,
   type ReportFilters,
@@ -43,10 +43,11 @@ function useReportSession() {
     () => [...activityKeys(context).all, "reports"],
     [context],
   );
+  const api = createPlaybackReportsApi(session);
   return {
     key,
-    api: createPlaybackReportsApi(session),
-    saved: createPlaybackSnapshotApi(session),
+    api,
+    saved: api.snapshot,
     session,
     ready: session.isCurrent(),
   };
@@ -59,18 +60,20 @@ export function usePlaybackAccounts() {
       queryFn: ({ signal }) => api.accounts(signal),
       enabled: ready,
       staleTime: 60_000,
+      refetchInterval: 60_000,
     },
     serverQueryClient,
   );
 }
-export function usePlaybackSnapshot() {
+export function usePlaybackSnapshot(enabled = true, knownImportedAt = 0) {
   const { key, saved, ready, session } = useReportSession();
   const queryKey = [...key, "snapshot"];
   const query = useQuery(
     {
       queryKey,
       queryFn: ({ signal }) => saved.status(signal),
-      enabled: ready,
+      enabled: ready && enabled,
+      subscribed: enabled,
       staleTime: 60_000,
       refetchInterval: (query) =>
         query.state.data?.import.state === "running" ? 2000 : false,
@@ -78,29 +81,59 @@ export function usePlaybackSnapshot() {
     serverQueryClient,
   );
   const previous = useRef<{ key: typeof key; importedAt: number } | null>(null);
-  useEffect(() => {
-    if (!query.data) return;
-    const importedAt = query.data.snapshot?.importedAt ?? 0;
-    if (
-      previous.current?.key === key &&
-      previous.current.importedAt !== importedAt
-    )
-      void serverQueryClient.invalidateQueries({
-        queryKey: [...key, "statistics"],
-      });
-    previous.current = { key, importedAt };
-  }, [key, query.data]);
   const mutation = useMutation(
     {
       mutationFn: () => saved.startImport(),
       gcTime: 0,
-      onSuccess: (value) => {
+      onMutate: async () => {
+        session.assertCurrent();
+        const baseline = Math.max(
+          query.data?.snapshot?.importedAt ?? 0,
+          knownImportedAt,
+        );
+        await serverQueryClient.cancelQueries({ queryKey, exact: true });
+        session.assertCurrent();
+        return baseline;
+      },
+      onSuccess: async (value) => {
+        if (!session.isCurrent()) return;
+        await serverQueryClient.cancelQueries({ queryKey, exact: true });
         if (session.isCurrent())
           serverQueryClient.setQueryData(queryKey, value);
+      },
+      onError: async () => {
+        if (!session.isCurrent()) return;
+        await serverQueryClient.cancelQueries({ queryKey, exact: true });
+        if (session.isCurrent())
+          await serverQueryClient.invalidateQueries({ queryKey, exact: true });
       },
     },
     serverQueryClient,
   );
+  const {
+    isError: startFailed,
+    context: baseline,
+    reset: resetStart,
+  } = mutation;
+  useEffect(() => {
+    if (!query.data) return;
+    const importedAt = query.data.snapshot?.importedAt ?? 0;
+    const previousImportedAt =
+      previous.current?.key === key ? previous.current.importedAt : baseline;
+    if (previousImportedAt !== undefined && previousImportedAt !== importedAt) {
+      for (const resource of ["statistics", "accounts"])
+        void serverQueryClient.invalidateQueries({
+          queryKey: [...key, resource],
+        });
+    }
+    if (
+      startFailed &&
+      baseline !== undefined &&
+      (query.data.import.state === "running" || importedAt !== baseline)
+    )
+      resetStart();
+    previous.current = { key, importedAt };
+  }, [key, query.data, startFailed, baseline, resetStart]);
   return { query, mutation };
 }
 export function usePlaybackStatistics(
@@ -112,8 +145,9 @@ export function usePlaybackStatistics(
   const query = useQuery(
     {
       queryKey: [...key, "statistics", range],
-      queryFn: ({ signal }) => api.statistics(range, signal),
+      queryFn: ({ signal }) => api.statisticsSource(range, signal),
       enabled: ready && enabled,
+      subscribed: enabled,
       staleTime: (query) =>
         query.state.data?.source === "plex" ? 30_000 : 300_000,
       refetchInterval: (query) =>
@@ -121,11 +155,83 @@ export function usePlaybackStatistics(
     },
     serverQueryClient,
   );
-  const summary = useMemo(
-    () => summarizePlayback(query.data?.rows ?? [], account),
-    [query.data, account],
+  const report = query.data;
+  const measured = report && report.source !== "history" ? report : undefined;
+  const snapshot =
+    measured?.source === "snapshot" ? measured.snapshot : undefined;
+  const after = snapshot
+    ? { id: snapshot.historyId, at: snapshot.historyAt }
+    : null;
+  const usesHistory = report?.source === "history" || Boolean(snapshot);
+  const estimates = useQuery(
+    {
+      queryKey: [...key, "estimates", range, after],
+      queryFn: ({ signal }) =>
+        api.historyStatistics(range, signal, after ?? undefined),
+      enabled: ready && enabled && usesHistory,
+      subscribed: enabled && usesHistory,
+      staleTime: 300_000,
+      refetchInterval: 300_000,
+    },
+    serverQueryClient,
   );
-  return { query, summary };
+  const estimatedSummary = useMemo(
+    () => summarizePlayback(estimates.data ?? [], account),
+    [estimates.data, account],
+  );
+  const measuredSummary = useMemo(
+    () => summarizePlayback(measured?.rows ?? [], account),
+    [measured?.rows, account],
+  );
+  const estimated = report?.source === "history";
+  return {
+    query,
+    estimates,
+    estimated,
+    source: report?.source,
+    snapshot,
+    accounts: measured?.accounts ?? [],
+    accountIds: [
+      ...(measured?.rows ?? []),
+      ...(usesHistory ? (estimates.data ?? []) : []),
+    ].map((row) => row.accountId),
+    hasData: Boolean(measured || (estimated && estimates.data)),
+    summary: estimated ? estimatedSummary : measuredSummary,
+    newerSummary: snapshot ? estimatedSummary : undefined,
+  };
+}
+
+export function usePlaybackReportModel(
+  tab: "statistics" | "history",
+  filters: ReportFilters,
+) {
+  const range = useReportRange(filters.period);
+  const directory = usePlaybackAccounts();
+  const statistics = usePlaybackStatistics(
+    range,
+    filters.account,
+    tab === "statistics",
+  );
+  const saved = usePlaybackSnapshot(
+    tab === "history" ||
+      statistics.source === "history" ||
+      statistics.source === "snapshot",
+    statistics.snapshot?.importedAt,
+  );
+  const history = usePlaybackHistory(filters, range, tab === "history");
+  const accounts = mergePlaybackAccounts(
+    [
+      saved.query.data?.snapshot?.accounts ?? [],
+      statistics.accounts,
+      directory.data ?? [],
+    ],
+    [
+      filters.account,
+      ...statistics.accountIds,
+      ...history.items.map((row) => row.accountId),
+    ],
+  );
+  return { range, directory, saved, statistics, history, accounts };
 }
 export function usePlaybackHistory(
   filters: ReportFilters,
@@ -142,6 +248,7 @@ export function usePlaybackHistory(
       initialPageParam: null as HistoryCursor | null,
       getNextPageParam: (page) => page.next,
       enabled: ready && enabled,
+      subscribed: enabled,
     },
     serverQueryClient,
   );

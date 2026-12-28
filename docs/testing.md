@@ -171,7 +171,14 @@ copy, history estimates remain labelled. New history after import uses both its
 ID and timestamp, including equal timestamps, and stays separate from measured time.
 Verify full paging, repeated plays, unavailable runtimes and cancellation; failed
 reads must not publish incomplete totals. A failed newer-history read must retain
-the measured report with a warning.
+the measured report with a warning. Hold newer history and import-status reads:
+measured rows must appear immediately, with a history-only retry on failure.
+Switch tabs during estimation and verify cancellation without stopping the new
+view. Native API recovery must hide obsolete estimate errors and import controls.
+Check exports containing unrelated SQLite files, rejected response-stream cleanup,
+shutdown during authorization, and failed imports while the clock is unchanged.
+Delay an older status read past import acknowledgement; it must not stop polling.
+If the start response is lost, recheck status instead of repeating the submission.
 Play a local sample to verify its live session
 and subsequent history entry through the app and proxy.
 On mobile, verify section-picker navigation, title-first history entries, explicit

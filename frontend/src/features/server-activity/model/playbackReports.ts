@@ -1,3 +1,15 @@
+import type {
+  PlaybackAccount,
+  PlaybackStatistic,
+  PlaybackStatisticsSnapshot,
+  PlaybackReportRange as ReportRange,
+} from "@friwatch/contracts";
+export type {
+  PlaybackAccount,
+  PlaybackStatistic,
+  PlaybackReportRange as ReportRange,
+} from "@friwatch/contracts";
+
 export const reportPeriods = {
   "7d": "Last 7 days",
   "30d": "Last 30 days",
@@ -21,13 +33,15 @@ export interface PlaybackStatisticPoint {
   seconds: number;
   missingDurations?: number;
 }
-export interface PlaybackStatisticsReport {
-  source: "plex" | "history" | "snapshot";
-  rows: PlaybackStatisticPoint[];
-  accounts?: PlaybackAccount[];
-  snapshot?: PlaybackStatisticsSnapshot;
-  newerHistory?: { rows: PlaybackStatisticPoint[]; error?: string };
-}
+export type PlaybackStatisticsSource =
+  | { source: "plex"; rows: PlaybackStatistic[]; accounts: PlaybackAccount[] }
+  | {
+      source: "snapshot";
+      rows: PlaybackStatistic[];
+      accounts: PlaybackAccount[];
+      snapshot: PlaybackStatisticsSnapshot;
+    }
+  | { source: "history" };
 export interface PlaybackHistoryItem {
   id: string;
   accountId: string;
@@ -259,13 +273,3 @@ export function historyMatches(item: PlaybackHistoryItem, query: string) {
     .toLocaleLowerCase()
     .includes(query.toLocaleLowerCase());
 }
-import type { PlaybackStatisticsSnapshot } from "@friwatch/contracts";
-export type {
-  PlaybackAccount,
-  PlaybackStatistic,
-  PlaybackReportRange as ReportRange,
-} from "@friwatch/contracts";
-import type {
-  PlaybackAccount,
-  PlaybackReportRange as ReportRange,
-} from "@friwatch/contracts";

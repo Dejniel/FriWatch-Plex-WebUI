@@ -1,6 +1,7 @@
 "use strict";
 
 export * from "./library.js";
+export * from "./playbackReports.js";
 
 // Dependencies, not a second Plex filter evaluator. Unknown fields need revalidation.
 const dependencies = {

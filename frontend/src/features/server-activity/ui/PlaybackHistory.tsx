@@ -13,7 +13,7 @@ import {
   type ReportFilters,
   type ReportUpdate,
 } from "../model/playbackReports";
-import { usePlaybackHistory } from "../model/usePlaybackReports";
+import type { usePlaybackHistory } from "../model/usePlaybackReports";
 import { playbackReportError } from "../api/playbackReports";
 import { PlaybackHistoryEntries } from "./PlaybackHistoryEntries";
 

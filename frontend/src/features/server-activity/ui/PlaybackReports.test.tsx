@@ -321,7 +321,7 @@ it("loads the non-Home account directory before a full history estimate finishes
 it("shows measured partial time for a saved non-Home account with zero plays", async () => {
   const snapshot = {
     serverId: "server",
-    importedAt: Date.UTC(2026, 11, 27, 11),
+    importedAt: 0,
     historyId: 1,
     historyAt: stamp,
     rowCount: 1,
@@ -366,6 +366,176 @@ it("hides database import when the native statistics API is available", async ()
   await render();
   expect(document.body.textContent).not.toContain("Download Plex statistics");
   expect(document.body.textContent).not.toContain("Refresh saved statistics");
+});
+
+it("does not flash import controls or read saved state while native availability is pending", async () => {
+  let release!: (response: unknown) => void;
+  const pending = new Promise((resolve) => {
+    release = resolve;
+  });
+  const normal = transport.getMockImplementation()!;
+  transport.mockImplementation(async (...args) =>
+    args[0].startsWith("/statistics/media")
+      ? ((await pending) as { status: number; data: unknown })
+      : normal(...args),
+  );
+  try {
+    await render();
+    expect(document.body.textContent).not.toContain("Download Plex statistics");
+    expect(snapshots).not.toHaveBeenCalled();
+    release(response("StatisticsMedia", [statistic]));
+    await flush();
+    expect(document.body.textContent).toContain("Playback hours");
+    expect(snapshots).not.toHaveBeenCalled();
+  } finally {
+    release(response("StatisticsMedia", []));
+    await flush();
+  }
+});
+
+it("shows a saved report during slow history/status reads and retries history independently", async () => {
+  const snapshot = {
+    serverId: "server",
+    importedAt: Date.UTC(2026, 11, 27, 11),
+    historyId: 1,
+    historyAt: stamp,
+    rowCount: 1,
+    accounts: [{ id: "42", name: "Outside Home" }],
+  };
+  const row = {
+    accountId: "42",
+    deviceId: "1",
+    at: stamp,
+    timespan: 3,
+    type: 1,
+    plays: 0,
+    seconds: 68,
+  };
+  let releaseHistory!: (value: unknown) => void,
+    releaseStatus!: (value: unknown) => void,
+    historyReads = 0;
+  const waitingHistory = new Promise((resolve) => {
+    releaseHistory = resolve;
+  });
+  const waitingStatus = new Promise((resolve) => {
+    releaseStatus = resolve;
+  });
+  snapshots.mockImplementation(async (config) =>
+    config.url?.includes("/rows?")
+      ? { status: 200, data: { snapshot, rows: [row] } }
+      : ((await waitingStatus) as { status: number; data: unknown }),
+  );
+  const normal = transport.getMockImplementation()!;
+  transport.mockImplementation(async (...args) => {
+    if (args[0].startsWith("/statistics/media"))
+      return { status: 404, data: {} };
+    if (args[0].startsWith("/status/sessions/history")) {
+      historyReads++;
+      return historyReads === 1
+        ? ((await waitingHistory) as { status: number; data: unknown })
+        : response("Metadata", []);
+    }
+    return normal(...args);
+  });
+  try {
+    await render("?account=42");
+    await flush();
+    expect(
+      document.querySelector('[aria-label="Playback by user"]')?.textContent,
+    ).toContain("Outside Home");
+    expect(document.body.textContent).toContain("Refresh saved statistics");
+    expect(document.body.textContent).not.toContain("Download Plex statistics");
+    expect(
+      document.querySelector('[aria-label="Loading newer watch history"]'),
+    ).not.toBeNull();
+    releaseHistory({ status: 503, data: {} });
+    await flush();
+    expect(
+      document.querySelector('[aria-label="Playback by user"]'),
+    ).not.toBeNull();
+    expect(document.body.textContent).toContain("503");
+    await click("Retry history");
+    await flush();
+    expect(historyReads).toBe(2);
+    expect(
+      transport.mock.calls.filter(([path]) =>
+        path.startsWith("/statistics/media"),
+      ),
+    ).toHaveLength(1);
+    expect(
+      snapshots.mock.calls.filter(([config]) => config.url?.includes("/rows?")),
+    ).toHaveLength(1);
+    expect(document.body.textContent).not.toContain("503");
+  } finally {
+    releaseHistory(response("Metadata", []));
+    releaseStatus({
+      status: 200,
+      data: { snapshot, import: { state: "idle" } },
+    });
+    await flush();
+  }
+});
+
+it("cancels the estimate when leaving statistics without cancelling the new history view", async () => {
+  const normal = transport.getMockImplementation()!;
+  let firstSignal: AbortSignal | undefined,
+    historyReads = 0;
+  transport.mockImplementation(async (...args) => {
+    if (args[0].startsWith("/statistics/media"))
+      return { status: 404, data: {} };
+    if (args[0].startsWith("/status/sessions/history")) {
+      historyReads++;
+      if (historyReads === 1) {
+        firstSignal = args[4];
+        return await new Promise((_, reject) =>
+          firstSignal!.addEventListener(
+            "abort",
+            () => reject(new DOMException("Cancelled", "AbortError")),
+            { once: true },
+          ),
+        );
+      }
+      return response("Metadata", []);
+    }
+    return normal(...args);
+  });
+  await render();
+  await flush();
+  expect(firstSignal?.aborted).toBe(false);
+  await click("Watch history");
+  await flush();
+  expect(firstSignal?.aborted).toBe(true);
+  expect(historyReads).toBe(2);
+  expect(document.body.textContent).toContain(
+    "No playback history for this selection.",
+  );
+});
+
+it("drops obsolete estimate errors when the native API becomes available", async () => {
+  let native = false;
+  const normal = transport.getMockImplementation()!;
+  transport.mockImplementation(async (...args) => {
+    if (args[0].startsWith("/statistics/media"))
+      return native
+        ? response("StatisticsMedia", [statistic])
+        : { status: 404, data: {} };
+    if (args[0].startsWith("/status/sessions/history"))
+      return { status: 503, data: {} };
+    return normal(...args);
+  });
+  await render();
+  await flush();
+  expect(document.body.textContent).toContain("503");
+  native = true;
+  await act(async () => {
+    await serverQueryClient.invalidateQueries({
+      predicate: (query) => query.queryKey.includes("statistics"),
+    });
+  });
+  await flush();
+  expect(document.body.textContent).toContain("Playback hours");
+  expect(document.body.textContent).not.toContain("503");
+  expect(document.body.textContent).not.toContain("Download Plex statistics");
 });
 
 it("imports once, polls the job and replaces estimates with the saved report", async () => {
@@ -417,6 +587,12 @@ it("imports once, polls the job and replaces estimates with the saved report", a
   });
   const normal = transport.getMockImplementation()!;
   transport.mockImplementation(async (...args) => {
+    if (args[0] === "/accounts")
+      return response("Account", [
+        { id: 1, name: "Owner" },
+        { id: 2, name: "Alice" },
+        { id: 42, name: imported ? "Outside Home" : "Old name" },
+      ]);
     if (args[0].startsWith("/statistics/media"))
       return { status: 404, data: {} };
     if (args[0].startsWith("/status/sessions/history"))
@@ -452,6 +628,167 @@ it("imports once, polls the job and replaces estimates with the saved report", a
       path.startsWith("/statistics/media"),
     ),
   ).toHaveLength(2);
+});
+
+it("keeps an import acknowledgement when an older status read arrives late", async () => {
+  let release!: (value: unknown) => void;
+  const pending = new Promise((resolve) => {
+    release = resolve;
+  });
+  snapshots.mockImplementation(async (config) => {
+    if (config.method === "POST")
+      return {
+        status: 202,
+        data: { snapshot: null, import: { state: "running" } },
+      };
+    if (config.url?.includes("/rows?"))
+      return { status: 200, data: { snapshot: null, rows: [] } };
+    return (await pending) as { status: number; data: unknown };
+  });
+  const normal = transport.getMockImplementation()!;
+  transport.mockImplementation(async (...args) => {
+    if (args[0].startsWith("/statistics/media"))
+      return { status: 404, data: {} };
+    if (args[0].startsWith("/status/sessions/history"))
+      return response("Metadata", []);
+    return normal(...args);
+  });
+  try {
+    await render();
+    await flush();
+    await click("Download Plex statistics");
+    await flush();
+    release({
+      status: 200,
+      data: { snapshot: null, import: { state: "idle" } },
+    });
+    await flush();
+    expect(
+      document.querySelector('[aria-label="Importing Plex statistics"]'),
+    ).not.toBeNull();
+    expect(
+      snapshots.mock.calls.filter(([config]) => config.method === "POST"),
+    ).toHaveLength(1);
+  } finally {
+    release({
+      status: 200,
+      data: { snapshot: null, import: { state: "idle" } },
+    });
+    await flush();
+  }
+});
+
+it("reconciles an uncertain import response without submitting it again", async () => {
+  let requested = false;
+  snapshots.mockImplementation(async (config) => {
+    if (config.method === "POST") {
+      requested = true;
+      return { status: 503, data: { error: "Import confirmation was lost" } };
+    }
+    if (config.url?.includes("/rows?"))
+      return { status: 200, data: { snapshot: null, rows: [] } };
+    return {
+      status: 200,
+      data: {
+        snapshot: null,
+        import: { state: requested ? "running" : "idle" },
+      },
+    };
+  });
+  const normal = transport.getMockImplementation()!;
+  transport.mockImplementation(async (...args) => {
+    if (args[0].startsWith("/statistics/media"))
+      return { status: 404, data: {} };
+    if (args[0].startsWith("/status/sessions/history"))
+      return response("Metadata", []);
+    return normal(...args);
+  });
+  await render();
+  await flush();
+  await click("Download Plex statistics");
+  await flush();
+  await flush();
+  expect(
+    document.querySelector('[aria-label="Importing Plex statistics"]'),
+  ).not.toBeNull();
+  expect(document.body.textContent).not.toContain(
+    "Import confirmation was lost",
+  );
+  expect(
+    snapshots.mock.calls.filter(([config]) => config.method === "POST"),
+  ).toHaveLength(1);
+});
+
+it("refreshes a completed import after a lost acknowledgement and a cancelled initial status read", async () => {
+  let requested = false;
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const snapshot = {
+    serverId: "server",
+    importedAt: Date.now(),
+    historyId: 1,
+    historyAt: stamp,
+    rowCount: 1,
+    accounts: [{ id: "2", name: "Alice" }],
+  };
+  snapshots.mockImplementation(async (config) => {
+    if (config.method === "POST") {
+      requested = true;
+      return { status: 503, data: { error: "Import confirmation was lost" } };
+    }
+    if (config.url?.includes("/rows?"))
+      return {
+        status: 200,
+        data: requested
+          ? {
+              snapshot,
+              rows: [
+                {
+                  accountId: "2",
+                  deviceId: "1",
+                  at: stamp,
+                  timespan: 3,
+                  type: 1,
+                  plays: 1,
+                  seconds: 7200,
+                },
+              ],
+            }
+          : { snapshot: null, rows: [] },
+      };
+    if (!requested) await pending;
+    return {
+      status: 200,
+      data: { snapshot, import: { state: "idle" } },
+    };
+  });
+  const normal = transport.getMockImplementation()!;
+  transport.mockImplementation(async (...args) => {
+    if (args[0].startsWith("/statistics/media"))
+      return { status: 404, data: {} };
+    if (args[0].startsWith("/status/sessions/history"))
+      return response("Metadata", []);
+    return normal(...args);
+  });
+  try {
+    await render();
+    await click("Download Plex statistics");
+    await flush();
+    await flush();
+    expect(document.body.textContent).toContain("Saved copy from");
+    expect(document.body.textContent).toContain("2 h");
+    expect(document.body.textContent).not.toContain(
+      "Import confirmation was lost",
+    );
+    expect(
+      snapshots.mock.calls.filter(([config]) => config.method === "POST"),
+    ).toHaveLength(1);
+  } finally {
+    release();
+    await flush();
+  }
 });
 
 it("shows clearly labelled history estimates when native statistics are unavailable", async () => {

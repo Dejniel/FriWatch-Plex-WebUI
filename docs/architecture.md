@@ -317,32 +317,30 @@ Plex's current cancellability; an accepted cancellation and a later read failure
 remain separate outcomes.
 Settings hosts the activity feature's single screen: statistics and watch history
 share URL period/user filters, while the top bar opens its current-activity tab.
-Profile/server-scoped Query reads own PMS accounts, media statistics and history;
-administration permissions gate report mounting. Statistics sum native seconds
-at one requested resolution, without combining overlapping rollups. Period boundaries,
-chart buckets and labels share the browser's local calendar, including daylight-saving
-transitions. History keeps native source offsets and a fixed time boundary, checks totals/page boundaries,
-and follows further pages for title searches. Historical rows are independent of
-current media metadata. No playback-history database or second activity monitor
-is maintained by FriWatch.
-The account directory loads independently of history. It combines local PMS accounts,
-accounts accompanying statistics, and the saved report's accounts by PMS ID. Live
-names take precedence; referenced unknown accounts keep their ID. Empty unused
-accounts are omitted. Plex Home membership and cloud IDs do not identify report rows.
-Statistics prefer the native report. When unavailable, a manually imported copy
-provides Plex's measured aggregates. Without a saved copy, checked history pages
-and batched title runtimes provide clearly labelled estimates. New history after
-an import's captured ID/time watermark is estimated separately, without adding
-full runtimes to measured partial sessions. Missing runtimes remain explicit.
-The backend owns the server-bound import and its lifecycle. It authenticates server
-managers, streams the export to a bounded private temporary file, and reads SQLite
-in a worker. Only accounts, aggregate rows and the history watermark are atomically
-saved in the existing application SQLite database; the full export is removed.
-Import limits are 1 GiB compressed, 4 GiB extracted SQLite, and five minutes per task.
-Saved copies survive restarts, while jobs and credentials remain in memory. Shutdown
-cancels active imports and cleans up temporary files. Query polls only active jobs
-and invalidates reports after a successful import. A failed import retains the prior copy.
-No additional playback-history database or metadata cache is maintained.
+The report controller owns source selection and account resolution. Query reads
+measured rows separately from history estimates, so slow or failed history cannot
+block a saved report. Inactive report tabs detach subscriptions; Query cancels a
+read when its last observer leaves. Administration permissions gate mounting.
+Accounts combine the live PMS directory, report sidecars and saved names by PMS ID.
+Live names win; referenced unknown accounts keep their ID, while unused unnamed
+accounts are omitted. Home membership and cloud IDs do not identify report rows.
+Native statistics have precedence over saved aggregates. Without either, checked
+history pages and batched runtimes provide labelled estimates. New history after
+the saved ID/time watermark is estimated separately from measured partial sessions.
+Only one aggregation resolution is summed. Periods, buckets and labels share the
+browser's local calendar, including daylight-saving transitions. History preserves
+native offsets and a fixed upper boundary, checks totals and duplicate entries,
+and follows further pages for searches. It remains independent of current media.
+The backend keeps one task state per server and rejects imports during shutdown.
+The import runner owns the deadline, private temporary files and worker lifecycle.
+The dedicated worker selects the library database by its tables and atomically
+saves accounts, aggregates and the history watermark in the application's SQLite.
+Canonical account/statistic decoders in `contracts` serve native responses, exports
+and saved API reads. The full export is removed after the worker exits. Limits are
+1 GiB compressed, 4 GiB extracted SQLite data and five minutes per task.
+Saved copies survive restarts; tasks and credentials remain in memory. Failed
+imports retain existing data. Query polls active tasks and invalidates reports
+after a committed import. FriWatch keeps no second history database or metadata cache.
 Settings uses one section list for its desktop sidebar and mobile picker. Watch
 history renders the same loaded records as a desktop table or compact mobile
 entries; the chart keeps the full selected interval visible with sparse date labels.

@@ -1,3 +1,4 @@
+import { Worker } from 'node:worker_threads';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -12,7 +13,7 @@ import { createDatabase } from '../dist/database.js';
 import {
     copyPlaybackStatistics,
     extractStatisticsDatabase,
-} from '../dist/playbackStatisticsImport.js';
+} from '../dist/playbackStatisticsWorker.js';
 import { createPlaybackStatisticsService } from '../dist/playbackStatistics.js';
 
 const range = { from: 0, until: 2000000000, timespan: 0 };
@@ -38,33 +39,44 @@ function fixture(t) {
 
 // Small, deterministic ZIP fixture; production uses yauzl's validated reader.
 function zipFile(name, bytes) {
-    const filename = Buffer.from(name),
-        compressed = deflateRawSync(bytes),
-        checksum = crc32(bytes);
-    const local = Buffer.alloc(30),
-        central = Buffer.alloc(46),
+    const entries = Array.isArray(name) ? name : [[name, bytes]];
+    const localParts = [],
+        directoryParts = [];
+    let offset = 0;
+    for (const [name, bytes] of entries) {
+        const filename = Buffer.from(name),
+            compressed = deflateRawSync(bytes),
+            checksum = crc32(bytes);
+        const local = Buffer.alloc(30),
+            central = Buffer.alloc(46);
+        local.writeUInt32LE(0x04034b50);
+        local.writeUInt16LE(20, 4);
+        local.writeUInt16LE(8, 8);
+        local.writeUInt32LE(checksum, 14);
+        local.writeUInt32LE(compressed.length, 18);
+        local.writeUInt32LE(bytes.length, 22);
+        local.writeUInt16LE(filename.length, 26);
+        central.writeUInt32LE(0x02014b50);
+        central.writeUInt16LE(20, 4);
+        central.writeUInt16LE(20, 6);
+        central.writeUInt16LE(8, 10);
+        central.writeUInt32LE(checksum, 16);
+        central.writeUInt32LE(compressed.length, 20);
+        central.writeUInt32LE(bytes.length, 24);
+        central.writeUInt16LE(filename.length, 28);
+        central.writeUInt32LE(offset, 42);
+        localParts.push(local, filename, compressed);
+        directoryParts.push(central, filename);
+        offset += local.length + filename.length + compressed.length;
+    }
+    const directory = Buffer.concat(directoryParts),
         end = Buffer.alloc(22);
-    local.writeUInt32LE(0x04034b50);
-    local.writeUInt16LE(20, 4);
-    local.writeUInt16LE(8, 8);
-    local.writeUInt32LE(checksum, 14);
-    local.writeUInt32LE(compressed.length, 18);
-    local.writeUInt32LE(bytes.length, 22);
-    local.writeUInt16LE(filename.length, 26);
-    central.writeUInt32LE(0x02014b50);
-    central.writeUInt16LE(20, 4);
-    central.writeUInt16LE(20, 6);
-    central.writeUInt16LE(8, 10);
-    central.writeUInt32LE(checksum, 16);
-    central.writeUInt32LE(compressed.length, 20);
-    central.writeUInt32LE(bytes.length, 24);
-    central.writeUInt16LE(filename.length, 28);
     end.writeUInt32LE(0x06054b50);
-    end.writeUInt16LE(1, 8);
-    end.writeUInt16LE(1, 10);
-    end.writeUInt32LE(central.length + filename.length, 12);
-    end.writeUInt32LE(local.length + filename.length + compressed.length, 16);
-    return Buffer.concat([local, filename, compressed, central, filename, end]);
+    end.writeUInt16LE(entries.length, 8);
+    end.writeUInt16LE(entries.length, 10);
+    end.writeUInt32LE(directory.length, 12);
+    end.writeUInt32LE(offset, 16);
+    return Buffer.concat([...localParts, directory, end]);
 }
 
 test('imports named non-Home accounts and measured partial viewing; retains no media metadata', (t) => {
@@ -141,7 +153,7 @@ test('invalid replacement rolls back header and rows and preserves another serve
                 'server-a',
                 3,
             ),
-        /Invalid Plex statistics/,
+        /invalid playback report/,
     );
     const app = createDatabase(files.destination);
     try {
@@ -172,7 +184,7 @@ test('extracts SQLite by contents with a random export name and rejects malforme
     );
     await assert.rejects(
         extractStatisticsDatabase(archive, files.directory),
-        /no SQLite/,
+        /no readable library database/,
     );
     writeFileSync(
         archive,
@@ -183,12 +195,24 @@ test('extracts SQLite by contents with a random export name and rejects malforme
     await assert.rejects(extractStatisticsDatabase(archive, files.directory));
 });
 
-async function setup(t, { restricted = false, manage = true } = {}) {
+async function setup(
+    t,
+    { restricted = false, manage = true, exportStatus = 200 } = {},
+) {
     const files = fixture(t),
         database = createDatabase(files.destination),
         original = axios.get;
     let exports = 0,
         release;
+    let currentServer = 'server-a',
+        pauseAuthorization;
+    let notifyAuthorization, lastExport, notifyGuard;
+    const guardRead = new Promise((resolve) => {
+        notifyGuard = resolve;
+    });
+    const authorizationStarted = new Promise((resolve) => {
+        notifyAuthorization = resolve;
+    });
     const waiting = new Promise((resolve) => {
         release = resolve;
     });
@@ -198,24 +222,26 @@ async function setup(t, { restricted = false, manage = true } = {}) {
     );
     axios.get = async (url, config) => {
         assert.equal(config.headers['X-Plex-Token'], 'owner-fixture');
-        if (url.endsWith('/api/v2/user')) return { data: { restricted } };
+        if (url.endsWith('/api/v2/user')) {
+            notifyAuthorization();
+            if (pauseAuthorization) await pauseAuthorization;
+            return { data: { restricted } };
+        }
         if (url.endsWith('/media/providers'))
             return {
                 data: { Feature: [{ type: manage ? 'manage' : 'search' }] },
             };
-        if (url.endsWith('/identity'))
+        if (url.endsWith('/identity')) {
+            if (config.signal) notifyGuard();
             return {
-                data: { MediaContainer: { machineIdentifier: 'server-a' } },
+                data: { MediaContainer: { machineIdentifier: currentServer } },
             };
+        }
         if (url.endsWith('/diagnostics/databases')) {
             exports++;
-            return {
-                data: (() => {
-                    const stream = new PassThrough();
-                    void waiting.then(() => stream.end(archive));
-                    return stream;
-                })(),
-            };
+            lastExport = new PassThrough();
+            void waiting.then(() => lastExport.end(archive));
+            return { status: exportStatus, data: lastExport };
         }
         assert.fail('Unexpected upstream request');
     };
@@ -254,6 +280,19 @@ async function setup(t, { restricted = false, manage = true } = {}) {
             archive = Buffer.from('broken');
         },
         close: () => reports.close(),
+        authorizationStarted,
+        guardRead,
+        exportStream: () => lastExport,
+        setServer: (id) => {
+            currentServer = id;
+        },
+        pauseAuthorization: () => {
+            let resume;
+            pauseAuthorization = new Promise((resolve) => {
+                resume = resolve;
+            });
+            return resume;
+        },
     };
 }
 
@@ -266,6 +305,7 @@ test('manual import runs once in a worker, survives the starting request and per
         409,
     );
     const first = await fetch(env.url + '/import', { method: 'POST', headers });
+    assert.equal(first.headers.get('cache-control'), 'no-store');
     assert.equal(first.status, 202);
     assert.equal((await first.json()).import.state, 'running');
     await fetch(env.url + '/import', { method: 'POST', headers });
@@ -295,7 +335,7 @@ test('manual import runs once in a worker, survives the starting request and per
     const failed = await env.finished();
     assert.equal(failed.import.state, 'failed');
     assert.equal(failed.snapshot.importedAt, state.snapshot.importedAt);
-    assert.match(failed.import.error, /previous copy was kept/);
+    assert.match(failed.import.error, /not replaced/);
 });
 
 test('shutdown cancels an unfinished export without replacing the saved copy', async (t) => {
@@ -326,3 +366,102 @@ for (const options of [{ restricted: true }, { manage: false }]) {
         },
     );
 }
+
+test('selects the library database when another SQLite database comes first', async (t) => {
+    const files = fixture(t),
+        other = join(files.directory, 'other.db'),
+        archive = join(files.directory, 'multiple.zip');
+    const db = new Sqlite(other);
+    db.exec('CREATE TABLE other (id INTEGER)');
+    db.close();
+    writeFileSync(
+        archive,
+        zipFile([
+            ['blobs.db', readFileSync(other)],
+            ['databaseBackup.db-random', readFileSync(files.source)],
+        ]),
+    );
+    const selected = await extractStatisticsDatabase(archive, files.directory);
+    assert.deepEqual(readFileSync(selected), readFileSync(files.source));
+});
+
+test('rejects new imports after shutdown and requests already awaiting authorization', async (t) => {
+    const env = await setup(t),
+        resume = env.pauseAuthorization();
+    const pending = fetch(env.url + '/import', { method: 'POST', headers });
+    await env.authorizationStarted;
+    await env.close();
+    resume();
+    assert.equal((await pending).status, 503);
+    assert.equal(
+        (await fetch(env.url + '/import', { method: 'POST', headers })).status,
+        503,
+    );
+    assert.equal(env.exports(), 0);
+});
+
+test('does not publish an export from an address whose server identity changed', async (t) => {
+    const env = await setup(t);
+    await fetch(env.url + '/import', { method: 'POST', headers });
+    env.setServer('server-b');
+    env.release();
+    await env.guardRead;
+    // The guard captured B; restore A to inspect the outcome of that job.
+    env.setServer('server-a');
+    const status = await env.finished();
+    assert.match(status.import.error, /server changed/);
+    assert.equal(env.database.playbackStatistics.metadata('server-a'), null);
+});
+
+test('a failed refresh cannot be mistaken for an earlier import when the clock is unchanged', async (t) => {
+    const env = await setup(t),
+        original = Date.now;
+    Date.now = () => 1700000000000;
+    t.after(() => {
+        Date.now = original;
+    });
+    await fetch(env.url + '/import', { method: 'POST', headers });
+    env.release();
+    const saved = await env.finished();
+    assert.equal(saved.import.state, 'idle');
+    env.breakArchive();
+    await fetch(env.url + '/import', { method: 'POST', headers });
+    const failed = await env.finished();
+    assert.equal(failed.import.state, 'failed');
+    assert.equal(failed.snapshot.importedAt, saved.snapshot.importedAt);
+});
+
+test('closes a rejected export response without leaving an open network read', async (t) => {
+    const env = await setup(t, { exportStatus: 403 });
+    await fetch(env.url + '/import', { method: 'POST', headers });
+    const status = await env.finished();
+    assert.equal(status.import.state, 'failed');
+    assert.match(status.import.error, /denied/);
+    assert.equal(env.exportStream().destroyed, true);
+    assert.equal(status.snapshot, null);
+});
+
+test('importing worker readers from another worker does not start an import', async () => {
+    const url = new URL('../dist/playbackStatisticsWorker.js', import.meta.url)
+        .href;
+    await new Promise((resolve, reject) => {
+        const worker = new Worker(
+            `const {parentPort}=require('node:worker_threads'); import(${JSON.stringify(url)}).then(()=>parentPort.postMessage('loaded'));`,
+            { eval: true, execArgv: [] },
+        );
+        let loaded = false;
+        worker.once('message', (message) => {
+            loaded = message === 'loaded';
+        });
+        worker.once('error', reject);
+        worker.once('exit', (code) => {
+            try {
+                assert.equal(code, 0);
+                assert.equal(loaded, true);
+                resolve();
+            } catch (error) {
+                reject(error);
+            }
+        });
+    });
+});

@@ -1,3 +1,7 @@
+import {
+  decodePlaybackAccounts,
+  decodePlaybackStatistics,
+} from "@friwatch/contracts";
 import type { CapturedPlexSession } from "features/session/model";
 import { createPlaybackSnapshotApi } from "./playbackSnapshot";
 import { getMediaMetadataBatch } from "entities/media/model";
@@ -19,7 +23,7 @@ import {
   type PlaybackHistoryItem,
   type PlaybackHistoryPage,
   type PlaybackStatistic,
-  type PlaybackStatisticsReport,
+  type PlaybackStatisticsSource,
   type ReportFilters,
   type ReportRange,
 } from "../model/playbackReports";
@@ -52,45 +56,23 @@ function records(value: unknown, field: string) {
   return rows;
 }
 export function readPlaybackAccounts(value: unknown): PlaybackAccount[] {
-  return readAccountRecords(records(value, "Account"));
-}
-function readAccountRecords(rows: unknown[]): PlaybackAccount[] {
-  const seen = new Set<string>();
-  return rows.map((value) => {
-    const row = object(value);
-    const id = identity(row.id);
-    const name = text(row.name)?.trim() || undefined;
-    if (seen.has(id)) throw new PlexResponseError(resource);
-    seen.add(id);
-    return { id, name };
-  });
+  return decodePlaybackAccounts(records(value, "Account"));
 }
 export function readPlaybackStatistics(
   value: unknown,
   range: ReportRange,
 ): PlaybackStatistic[] {
-  const seen = new Set<string>();
-  const rows = records(value, "StatisticsMedia").map((row) => {
-    const result = {
-      accountId: identity(row.accountID),
-      deviceId: identity(row.deviceID),
-      at: integer(row.at),
-      timespan: integer(row.timespan),
-      type: integer(row.metadataType),
-      plays: integer(row.count),
-      seconds: integer(row.duration),
-    };
-    const key = JSON.stringify([
-      result.accountId,
-      result.deviceId,
-      result.at,
-      result.timespan,
-      result.type,
-    ]);
-    if (seen.has(key)) throw new PlexResponseError(resource);
-    seen.add(key);
-    return result;
-  });
+  const rows = decodePlaybackStatistics(
+    records(value, "StatisticsMedia").map((row) => ({
+      accountId: row.accountID,
+      deviceId: row.deviceID,
+      at: row.at,
+      timespan: row.timespan,
+      type: row.metadataType,
+      plays: row.count,
+      seconds: row.duration,
+    })),
+  );
   if (rows.length && !rows.some((row) => row.timespan === range.timespan))
     throw new PlexResponseError(resource, ["timespan"]);
   return rows.filter(
@@ -277,13 +259,14 @@ export function createPlaybackReportsApi(session: CapturedPlexSession) {
   }
 
   return {
+    snapshot: saved,
     // History/statistics use PMS account IDs, not Plex.tv/Home user IDs.
     accounts: async (signal: AbortSignal) =>
       readPlaybackAccounts(await read("/accounts", signal)),
-    async statistics(
+    async statisticsSource(
       range: ReportRange,
       signal: AbortSignal,
-    ): Promise<PlaybackStatisticsReport> {
+    ): Promise<PlaybackStatisticsSource> {
       const params = new URLSearchParams({
         timespan: String(range.timespan),
         // Plex's >/< parameter names represent inclusive comparisons.
@@ -297,7 +280,7 @@ export function createPlaybackReportsApi(session: CapturedPlexSession) {
         const accounts =
           container.Account === undefined
             ? []
-            : readAccountRecords(plexArray(container.Account, resource));
+            : decodePlaybackAccounts(plexArray(container.Account, resource));
         return { source: "plex", rows, accounts };
       } catch (error) {
         session.assertCurrent(signal);
@@ -310,32 +293,11 @@ export function createPlaybackReportsApi(session: CapturedPlexSession) {
           throw error;
       }
       const { snapshot, rows } = await saved.statistics(range, signal);
-      if (snapshot) {
-        let newerHistory: PlaybackStatisticsReport["newerHistory"];
-        try {
-          newerHistory = {
-            rows: await historyStatistics(range, signal, {
-              id: snapshot.historyId,
-              at: snapshot.historyAt,
-            }),
-          };
-        } catch (error) {
-          session.assertCurrent(signal);
-          newerHistory = { rows: [], error: playbackReportError(error) };
-        }
-        return {
-          source: "snapshot",
-          rows,
-          accounts: snapshot.accounts,
-          snapshot,
-          newerHistory,
-        };
-      }
-      return {
-        source: "history",
-        rows: await historyStatistics(range, signal),
-      };
+      return snapshot
+        ? { source: "snapshot", rows, accounts: snapshot.accounts, snapshot }
+        : { source: "history" };
     },
+    historyStatistics,
     history,
   };
 }

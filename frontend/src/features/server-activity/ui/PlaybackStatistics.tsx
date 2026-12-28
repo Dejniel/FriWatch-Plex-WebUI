@@ -12,34 +12,36 @@ import {
   playbackHours,
   type PlaybackAccount,
   type ReportRange,
-  summarizePlayback,
 } from "../model/playbackReports";
-import { usePlaybackStatistics } from "../model/usePlaybackReports";
+import type { usePlaybackStatistics } from "../model/usePlaybackReports";
 import { PlaybackHoursChart } from "./PlaybackHoursChart";
 import { PlaybackUserRanking } from "./PlaybackUserRanking";
 
 export function PlaybackStatistics({
-  account,
   model,
   range,
   accounts,
   history,
 }: {
-  account: string;
   model: ReturnType<typeof usePlaybackStatistics>;
   range: ReportRange;
   accounts: PlaybackAccount[];
   history: (account: string) => void;
 }) {
-  const { query, summary } = model;
-  const estimated = query.data?.source === "history";
-  const newer = query.data?.newerHistory;
-  const newerSummary = summarizePlayback(newer?.rows ?? [], account);
+  const {
+    query,
+    estimates,
+    summary,
+    estimated,
+    newerSummary,
+    snapshot,
+    hasData,
+  } = model;
   const hasTime =
     summary.plays === 0 || summary.missingDurations < summary.plays;
   return (
     <>
-      {query.isFetching && (
+      {(query.isFetching || (estimated && estimates.isFetching)) && (
         <LinearProgress
           aria-label="Loading playback statistics"
           sx={{ mb: 2 }}
@@ -54,7 +56,23 @@ export function PlaybackStatistics({
           {playbackReportError(query.error)}
         </Alert>
       )}
-      {query.data && (
+      {(estimated || snapshot) && estimates.isError && (
+        <Alert
+          severity="warning"
+          sx={{ mb: 2 }}
+          action={
+            <Button onClick={() => void estimates.refetch()}>
+              {snapshot ? "Retry history" : "Retry"}
+            </Button>
+          }
+        >
+          {snapshot
+            ? "Saved statistics are available. Newer watch history could not be loaded: "
+            : ""}
+          {playbackReportError(estimates.error)}
+        </Alert>
+      )}
+      {hasData && (
         <>
           <Box
             sx={{
@@ -101,17 +119,17 @@ export function PlaybackStatistics({
             <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
               Time reported by Plex, summed across users and devices. Only data
               retained by your server is included.
-              {query.data.snapshot &&
-                ` Saved copy from ${new Date(query.data.snapshot.importedAt).toLocaleString()}.`}
+              {snapshot &&
+                ` Saved copy from ${new Date(snapshot.importedAt).toLocaleString()}.`}
             </Typography>
           )}
-          {newer?.error && (
-            <Alert severity="warning" sx={{ mb: 3 }}>
-              Saved statistics are available. Newer watch history could not be
-              loaded: {newer.error}
-            </Alert>
+          {snapshot && estimates.isFetching && (
+            <LinearProgress
+              aria-label="Loading newer watch history"
+              sx={{ mb: 2 }}
+            />
           )}
-          {newerSummary.plays > 0 && (
+          {newerSummary && newerSummary.plays > 0 && (
             <Alert severity="info" sx={{ mb: 3 }}>
               <AlertTitle>New watch history since the saved copy</AlertTitle>
               {newerSummary.plays} new history entries ·{" "}

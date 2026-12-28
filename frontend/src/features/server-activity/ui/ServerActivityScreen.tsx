@@ -4,18 +4,11 @@ import { useCanManageServer } from "features/session/model";
 import {
   activityTab,
   readReportFilters,
-  mergePlaybackAccounts,
   type ActivityTab,
   type ReportFilters,
   type ReportUpdate,
 } from "../model/playbackReports";
-import {
-  usePlaybackAccounts,
-  usePlaybackSnapshot,
-  usePlaybackStatistics,
-  usePlaybackHistory,
-  useReportRange,
-} from "../model/usePlaybackReports";
+import { usePlaybackReportModel } from "../model/usePlaybackReports";
 import { playbackReportError } from "../api/playbackReports";
 import { CurrentServerActivity } from "./CurrentServerActivity";
 import { PlaybackReportFilters } from "./PlaybackReportFilters";
@@ -109,30 +102,8 @@ function PlaybackReports({
   filters: ReportFilters;
   change: (patch: ReportUpdate) => void;
 }) {
-  const directory = usePlaybackAccounts();
-  const range = useReportRange(filters.period);
-  const saved = usePlaybackSnapshot();
-  const statistics = usePlaybackStatistics(
-    range,
-    filters.account,
-    tab === "statistics",
-  );
-  const history = usePlaybackHistory(filters, range, tab === "history");
-  const accounts = mergePlaybackAccounts(
-    [
-      saved.query.data?.snapshot?.accounts ?? [],
-      statistics.query.data?.accounts ?? [],
-      directory.data ?? [],
-    ],
-    [
-      filters.account,
-      ...(statistics.query.data?.rows.map((row) => row.accountId) ?? []),
-      ...(statistics.query.data?.newerHistory?.rows.map(
-        (row) => row.accountId,
-      ) ?? []),
-      ...history.items.map((row) => row.accountId),
-    ],
-  );
+  const { directory, range, saved, statistics, history, accounts } =
+    usePlaybackReportModel(tab, filters);
   return (
     <>
       {directory.isError && (
@@ -163,12 +134,15 @@ function PlaybackReports({
       </Typography>
       {tab === "statistics" ? (
         <>
-          {statistics.query.data?.source !== "plex" && (
-            <PlaybackStatisticsCopy model={saved} />
+          {(statistics.source === "history" ||
+            statistics.source === "snapshot") && (
+            <PlaybackStatisticsCopy
+              model={saved}
+              importedAt={statistics.snapshot?.importedAt}
+            />
           )}
           <PlaybackStatistics
             model={statistics}
-            account={filters.account}
             range={range}
             accounts={accounts}
             history={(account) =>
