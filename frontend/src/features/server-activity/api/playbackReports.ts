@@ -1,4 +1,5 @@
 import type { CapturedPlexSession } from "features/session/model";
+import { getMediaMetadataBatch } from "entities/media/model";
 import { PlexClient, PlexRequestError } from "shared/api/PlexClient";
 import { readPlexMetadataPage } from "shared/api/plexPagination";
 import {
@@ -11,11 +12,13 @@ import {
 } from "shared/api/plexResponse";
 import {
   historyMatches,
+  estimateHistoryStatistics,
   type HistoryCursor,
   type PlaybackAccount,
   type PlaybackHistoryItem,
   type PlaybackHistoryPage,
   type PlaybackStatistic,
+  type PlaybackStatisticsReport,
   type ReportFilters,
   type ReportRange,
 } from "../model/playbackReports";
@@ -102,6 +105,7 @@ function readHistoryItem(value: unknown): PlaybackHistoryItem {
     id,
     accountId: identity(row.accountID),
     viewedAt: integer(row.viewedAt),
+    duration: row.duration === undefined ? undefined : integer(row.duration),
     title: text(row.grandparentTitle) || title,
     subtitle: row.grandparentTitle
       ? [text(row.parentTitle), title].filter(Boolean).join(" · ")
@@ -144,83 +148,153 @@ export function createPlaybackReportsApi(session: CapturedPlexSession) {
     session.assertCurrent(signal);
     return value;
   }
+  async function history(
+    filters: Pick<ReportFilters, "account" | "library" | "query">,
+    range: ReportRange,
+    cursor: HistoryCursor | null,
+    signal: AbortSignal,
+  ): Promise<PlaybackHistoryPage> {
+    const offset = cursor?.offset ?? 0;
+    // Fix the snapshot's upper bound while paging so new plays do not shift its offsets.
+    const until =
+      cursor?.until ?? Math.min(range.until, Math.floor(Date.now() / 1000) + 1);
+    const params = new URLSearchParams({
+      sort: "viewedAt:desc",
+      "viewedAt>": String(range.from),
+      "viewedAt<": String(until - 1),
+      "X-Plex-Container-Start": String(offset),
+      "X-Plex-Container-Size": String(HISTORY_PAGE_SIZE),
+    });
+    if (filters.account) params.set("accountID", filters.account);
+    if (filters.library) params.set("librarySectionID", filters.library);
+    const page = readPlexMetadataPage(
+      await read(`/status/sessions/history/all?${params}`, signal),
+      resource,
+      offset,
+      HISTORY_PAGE_SIZE,
+    );
+    if (cursor?.total !== undefined && page.total !== cursor.total)
+      throw new PlaybackHistoryChangedError();
+    const rows = page.rows.map(readHistoryItem);
+    if (cursor?.lastId && rows.some((row) => row.id === cursor.lastId))
+      throw new PlaybackHistoryChangedError();
+    if (new Set(rows.map((row) => row.id)).size !== rows.length)
+      throw new PlexResponseError(resource);
+    if (
+      rows.some(
+        (row) =>
+          row.viewedAt < range.from ||
+          row.viewedAt >= until ||
+          (filters.account && row.accountId !== filters.account) ||
+          (filters.library && String(row.librarySectionID) !== filters.library),
+      )
+    )
+      throw new PlexResponseError(resource);
+    const nextOffset = offset + rows.length;
+    return {
+      items: rows.filter((row) => historyMatches(row, filters.query)),
+      checked: nextOffset,
+      next: (
+        page.total !== undefined
+          ? nextOffset < page.total
+          : rows.length === HISTORY_PAGE_SIZE
+      )
+        ? {
+            offset: nextOffset,
+            until,
+            total: page.total,
+            lastId: rows.at(-1)?.id,
+          }
+        : null,
+    };
+  }
+
+  async function historyStatistics(range: ReportRange, signal: AbortSignal) {
+    const items: PlaybackHistoryItem[] = [];
+    const seen = new Set<string>();
+    let cursor: HistoryCursor | null = null;
+    do {
+      const page = await history(
+        { account: "", library: "", query: "" },
+        range,
+        cursor,
+        signal,
+      );
+      for (const item of page.items) {
+        if (seen.has(item.id)) throw new PlaybackHistoryChangedError();
+        seen.add(item.id);
+        items.push(item);
+      }
+      cursor = page.next;
+    } while (cursor);
+
+    const ids = [
+      ...new Set(
+        items.flatMap((item) =>
+          !item.duration && item.ratingKey ? [item.ratingKey] : [],
+        ),
+      ),
+    ];
+    const durations = new Map<string, number>();
+    for (let offset = 0; offset < ids.length; offset += 50) {
+      session.assertCurrent(signal);
+      try {
+        const metadata = await getMediaMetadataBatch(
+          ids.slice(offset, offset + 50),
+          signal,
+          client,
+        );
+        session.assertCurrent(signal);
+        for (const item of metadata) {
+          if (item.duration !== undefined)
+            durations.set(item.ratingKey, item.duration);
+        }
+      } catch (error) {
+        session.assertCurrent(signal);
+        // PMS omits deleted titles from mixed batches and returns 404 if all are gone.
+        if (!(error instanceof PlexRequestError && error.status === 404))
+          throw error;
+      }
+    }
+    session.assertCurrent(signal);
+    return estimateHistoryStatistics(items, durations, range);
+  }
+
   return {
     // History/statistics use PMS account IDs, not Plex.tv/Home user IDs.
     accounts: async (signal: AbortSignal) =>
       readPlaybackAccounts(await read("/accounts", signal)),
-    statistics: async (range: ReportRange, signal: AbortSignal) => {
+    async statistics(
+      range: ReportRange,
+      signal: AbortSignal,
+    ): Promise<PlaybackStatisticsReport> {
       const params = new URLSearchParams({
         timespan: String(range.timespan),
         // Plex's >/< parameter names represent inclusive comparisons.
         "at>": String(range.from),
         "at<": String(range.until - 1),
       });
-      return readPlaybackStatistics(
-        await read(`/statistics/media?${params}`, signal),
-        range,
-      );
-    },
-    async history(
-      filters: ReportFilters,
-      range: ReportRange,
-      cursor: HistoryCursor | null,
-      signal: AbortSignal,
-    ): Promise<PlaybackHistoryPage> {
-      const offset = cursor?.offset ?? 0;
-      // Fix the snapshot's upper bound while paging so new plays do not shift its offsets.
-      const until =
-        cursor?.until ??
-        Math.min(range.until, Math.floor(Date.now() / 1000) + 1);
-      const params = new URLSearchParams({
-        sort: "viewedAt:desc",
-        "viewedAt>": String(range.from),
-        "viewedAt<": String(until - 1),
-        "X-Plex-Container-Start": String(offset),
-        "X-Plex-Container-Size": String(HISTORY_PAGE_SIZE),
-      });
-      if (filters.account) params.set("accountID", filters.account);
-      if (filters.library) params.set("librarySectionID", filters.library);
-      const page = readPlexMetadataPage(
-        await read(`/status/sessions/history/all?${params}`, signal),
-        resource,
-        offset,
-        HISTORY_PAGE_SIZE,
-      );
-      if (cursor?.total !== undefined && page.total !== cursor.total)
-        throw new PlaybackHistoryChangedError();
-      const rows = page.rows.map(readHistoryItem);
-      if (cursor?.lastId && rows.some((row) => row.id === cursor.lastId))
-        throw new PlaybackHistoryChangedError();
-      if (new Set(rows.map((row) => row.id)).size !== rows.length)
-        throw new PlexResponseError(resource);
-      if (
-        rows.some(
-          (row) =>
-            row.viewedAt < range.from ||
-            row.viewedAt >= until ||
-            (filters.account && row.accountId !== filters.account) ||
-            (filters.library &&
-              String(row.librarySectionID) !== filters.library),
+      try {
+        const rows = readPlaybackStatistics(
+          await read(`/statistics/media?${params}`, signal),
+          range,
+        );
+        return { source: "plex", rows };
+      } catch (error) {
+        session.assertCurrent(signal);
+        if (
+          !(
+            error instanceof PlexRequestError &&
+            [403, 404].includes(error.status)
+          )
         )
-      )
-        throw new PlexResponseError(resource);
-      const nextOffset = offset + rows.length;
+          throw error;
+      }
       return {
-        items: rows.filter((row) => historyMatches(row, filters.query)),
-        checked: nextOffset,
-        next: (
-          page.total !== undefined
-            ? nextOffset < page.total
-            : rows.length === HISTORY_PAGE_SIZE
-        )
-          ? {
-              offset: nextOffset,
-              until,
-              total: page.total,
-              lastId: rows.at(-1)?.id,
-            }
-          : null,
+        source: "history",
+        rows: await historyStatistics(range, signal),
       };
     },
+    history,
   };
 }

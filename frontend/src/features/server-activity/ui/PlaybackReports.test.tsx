@@ -272,29 +272,68 @@ it("keeps unnamed PMS accounts usable in the user filter and ranking", async () 
   ).toBe(true);
 });
 
-it("explains a missing statistics endpoint on a server without a subscription", async () => {
+it("shows clearly labelled history estimates when native statistics are unavailable", async () => {
   useServerSession.setState({
     server: {
       machineIdentifier: "server",
       myPlexSubscription: false,
     } as Plex.ServerPreferences,
   });
-  transport.mockImplementation(async (path) =>
-    path === "/accounts"
-      ? response("Account", [{ id: 1, name: "Owner" }])
-      : { status: 404, data: {} },
-  );
-  await render();
-  expect(document.querySelector('[role="alert"]')?.textContent).toContain(
-    "Plex Pass",
-  );
-  expect(document.body.textContent).toContain("Live activity");
-  expect(document.body.textContent).not.toContain("0 h");
+  const normal = transport.getMockImplementation()!;
+  transport.mockImplementation(async (...args) => {
+    if (args[0].startsWith("/statistics/media"))
+      return { status: 404, data: {} };
+    if (args[0].startsWith("/status/sessions/history"))
+      return response("Metadata", [{ ...history, duration: 3600000 }]);
+    return normal(...args);
+  });
+  await render("?account=2");
+  expect(document.body.textContent).toContain("Estimated from watch history");
+  expect(document.body.textContent).toContain("Estimated playback hours");
+  expect(document.body.textContent).toContain("1 h");
+  expect(document.body.textContent).toContain("not measured viewing time");
+  expect(document.body.textContent).not.toContain("Plex Pass");
   expect(
-    [...document.querySelectorAll("button")].some(
-      (button) => button.textContent === "Retry",
+    document.querySelector('[aria-label="Estimated playback hours over time"]'),
+  ).not.toBeNull();
+  expect(
+    document.querySelector('[aria-label="View watch history for Alice"]'),
+  ).not.toBeNull();
+  await click("Watch history");
+  await flush();
+  await click("Statistics");
+  await flush();
+  expect(document.body.textContent).toContain("1 h");
+  expect(
+    transport.mock.calls.filter(([path]) =>
+      path.startsWith("/statistics/media"),
     ),
-  ).toBe(false);
+  ).toHaveLength(1);
+});
+
+it("counts plays with unavailable runtimes without presenting unknown hours as zero", async () => {
+  const normal = transport.getMockImplementation()!;
+  transport.mockImplementation(async (...args) => {
+    if (
+      args[0].startsWith("/statistics/media") ||
+      args[0].startsWith("/library/metadata/")
+    )
+      return { status: 404, data: {} };
+    return normal(...args);
+  });
+  await render();
+  expect(document.body.textContent).toContain("Estimated from watch history");
+  expect(document.body.textContent).toContain(
+    "Runtime unavailable for 1 of 1 plays",
+  );
+  expect(document.body.textContent).not.toContain("0 h");
+  expect(document.body.textContent).not.toContain("No playback statistics");
+  expect(
+    document.querySelector('[aria-label="Estimated playback hours over time"]'),
+  ).toBeNull();
+  expect(
+    document.querySelector('[aria-label="Playback by user"]')?.textContent,
+  ).toContain("Alice");
 });
 
 it("shows reports supplied by Plex even when its subscription flag is false", async () => {

@@ -65,12 +65,15 @@ export function usePlaybackStatistics(range: ReportRange, account: string) {
       queryKey: [...key, "statistics", range],
       queryFn: ({ signal }) => api.statistics(range, signal),
       enabled: ready,
-      refetchInterval: 60_000,
+      staleTime: (query) =>
+        query.state.data?.source === "history" ? 300_000 : 30_000,
+      refetchInterval: (query) =>
+        query.state.data?.source === "history" ? 300_000 : 60_000,
     },
     serverQueryClient,
   );
   const summary = useMemo(
-    () => summarizePlayback(query.data ?? [], account),
+    () => summarizePlayback(query.data?.rows ?? [], account),
     [query.data, account],
   );
   return { query, summary };

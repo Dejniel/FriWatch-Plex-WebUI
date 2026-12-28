@@ -325,8 +325,11 @@ and follows further pages for title searches. Historical rows are independent of
 current media metadata. No playback-history database or second activity monitor
 is maintained by FriWatch.
 Unnamed PMS accounts retain their IDs and share one display-name fallback.
-Statistics availability follows the report response; a missing endpoint on a server
-without Plex Pass is explained without blocking history or live activity.
+Statistics prefer the native report. If Plex denies or does not provide it,
+the same Query resource estimates hours from checked history pages and batched
+title runtimes. Estimates retain repeated plays, label their source and count
+unavailable runtimes separately. Temporary resolution data stays inside the read;
+no additional history database or metadata cache is maintained.
 Settings uses one section list for its desktop sidebar and mobile picker. Watch
 history renders the same loaded records as a desktop table or compact mobile
 entries; the chart keeps the full selected interval visible with sparse date labels.

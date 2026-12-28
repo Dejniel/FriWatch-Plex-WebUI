@@ -22,11 +22,13 @@ export function PlaybackUserRanking({
   seconds,
   accounts,
   history,
+  estimated = false,
 }: {
   users: PlaybackSummary["users"];
   seconds: number;
   accounts: PlaybackAccount[];
   history: (account: string) => void;
+  estimated?: boolean;
 }) {
   return (
     <>
@@ -38,7 +40,9 @@ export function PlaybackUserRanking({
           <TableHead>
             <TableRow>
               <TableCell>User</TableCell>
-              <TableCell align="right">Hours</TableCell>
+              <TableCell align="right">
+                {estimated ? "Estimated hours" : "Hours"}
+              </TableCell>
               <TableCell align="right">Plays</TableCell>
               <TableCell align="right">Share</TableCell>
             </TableRow>
@@ -46,6 +50,7 @@ export function PlaybackUserRanking({
           <TableBody>
             {users.map((user) => {
               const name = accountName(accounts, user.accountId);
+              const hasTime = user.missingDurations < user.plays;
               return (
                 <TableRow key={user.accountId}>
                   <TableCell sx={{ minWidth: "5rem" }}>
@@ -87,13 +92,15 @@ export function PlaybackUserRanking({
                     </Button>
                   </TableCell>
                   <TableCell align="right">
-                    {playbackHours(user.seconds)}
+                    {hasTime ? playbackHours(user.seconds) : "—"}
                   </TableCell>
                   <TableCell align="right">
                     {user.plays.toLocaleString()}
                   </TableCell>
                   <TableCell align="right">
-                    {seconds ? Math.round((user.seconds / seconds) * 100) : 0}%
+                    {hasTime
+                      ? `${seconds ? Math.round((user.seconds / seconds) * 100) : 0}%`
+                      : "—"}
                   </TableCell>
                 </TableRow>
               );

@@ -7,7 +7,11 @@ import {
   readPlaybackAccounts,
   readPlaybackStatistics,
 } from "./playbackReports";
-import { reportRange, type ReportFilters } from "../model/playbackReports";
+import {
+  reportRange,
+  summarizePlayback,
+  type ReportFilters,
+} from "../model/playbackReports";
 
 vi.mock("shared/api/backend", () => ({
   ProxiedRequest: vi.fn(),
@@ -156,10 +160,11 @@ it("requests native statistics with captured credentials and an explicit resolut
     status: 200,
     data: envelope("StatisticsMedia", [statistic]),
   });
-  await createPlaybackReportsApi(session).statistics(
+  const report = await createPlaybackReportsApi(session).statistics(
     range,
     new AbortController().signal,
   );
+  expect(report.source).toBe("plex");
   const [path, method, headers] = transport.mock.calls[0];
   const url = new URL(path, "http://fixture");
   expect(url.pathname).toBe("/statistics/media");
@@ -169,6 +174,304 @@ it("requests native statistics with captured credentials and an explicit resolut
   expect(url.searchParams.has("at>=")).toBe(false);
   expect(method).toBe("GET");
   expect(headers?.["X-Plex-Token"]).toBe("captured-token");
+});
+
+it.each([403, 404])(
+  "estimates unavailable statistics (HTTP %s) from history and deduplicated bulk runtimes",
+  async (status) => {
+    transport.mockImplementation(async (path) => {
+      if (path.startsWith("/statistics/media")) return { status, data: {} };
+      if (path.startsWith("/status/sessions/history"))
+        return {
+          status: 200,
+          data: envelope("Metadata", [
+            history,
+            { ...history, historyKey: "/status/sessions/history/2" },
+            {
+              ...history,
+              historyKey: "/status/sessions/history/3",
+              accountID: 2,
+            },
+            {
+              ...history,
+              historyKey: "/status/sessions/history/4",
+              accountID: 2,
+              ratingKey: "10",
+            },
+            {
+              ...history,
+              historyKey: "/status/sessions/history/5",
+              accountID: 2,
+              ratingKey: "11",
+              duration: 30000,
+            },
+          ]),
+        };
+      if (path === "/library/metadata/9,10")
+        return {
+          status: 200,
+          data: envelope("Metadata", [
+            {
+              ratingKey: "9",
+              title: "Arrival",
+              type: "movie",
+              duration: 7200000,
+            },
+          ]),
+        };
+      throw new Error(`Unexpected request: ${path}`);
+    });
+    const signal = new AbortController().signal;
+    const report = await createPlaybackReportsApi(session).statistics(
+      range,
+      signal,
+    );
+    expect(report.source).toBe("history");
+    expect(summarizePlayback(report.rows)).toMatchObject({
+      plays: 5,
+      seconds: 21630,
+      missingDurations: 1,
+    });
+    expect(summarizePlayback(report.rows, "1")).toMatchObject({
+      plays: 2,
+      seconds: 14400,
+      missingDurations: 0,
+    });
+    expect(
+      transport.mock.calls.filter(([path]) =>
+        path.startsWith("/library/metadata/"),
+      ),
+    ).toHaveLength(1);
+    const historyUrl = new URL(
+      transport.mock.calls.find(([path]) =>
+        path.startsWith("/status/sessions/history"),
+      )![0],
+      "http://fixture",
+    );
+    expect(historyUrl.searchParams.has("accountID")).toBe(false);
+    for (const [, , headers, , requestSignal] of transport.mock.calls) {
+      expect(headers?.["X-Plex-Token"]).toBe("captured-token");
+      expect(requestSignal).toBe(signal);
+    }
+  },
+);
+
+it("keeps a successful empty native report without estimating from another source", async () => {
+  transport.mockResolvedValue({
+    status: 200,
+    data: { MediaContainer: { size: 0 } },
+  });
+  expect(
+    await createPlaybackReportsApi(session).statistics(
+      range,
+      new AbortController().signal,
+    ),
+  ).toEqual({ source: "plex", rows: [] });
+  expect(transport).toHaveBeenCalledTimes(1);
+});
+
+it.each([401, 500, 503])(
+  "does not replace authentication or transient native failures (HTTP %s) with estimates",
+  async (status) => {
+    transport.mockResolvedValue({ status, data: {} });
+    await expect(
+      createPlaybackReportsApi(session).statistics(
+        range,
+        new AbortController().signal,
+      ),
+    ).rejects.toMatchObject({ status });
+    expect(transport).toHaveBeenCalledTimes(1);
+  },
+);
+
+it("does not hide malformed native statistics behind a history estimate", async () => {
+  transport.mockResolvedValue({
+    status: 200,
+    data: envelope("StatisticsMedia", [{ ...statistic, duration: -1 }]),
+  });
+  await expect(
+    createPlaybackReportsApi(session).statistics(
+      range,
+      new AbortController().signal,
+    ),
+  ).rejects.toThrow("invalid playback reports");
+  expect(transport).toHaveBeenCalledTimes(1);
+});
+
+it("reads all history pages before publishing totals and rejects a changed snapshot", async () => {
+  let changed = false;
+  transport.mockImplementation(async (path) => {
+    if (path.startsWith("/statistics/media")) return { status: 404, data: {} };
+    const offset = Number(
+      new URL(path, "http://fixture").searchParams.get(
+        "X-Plex-Container-Start",
+      ),
+    );
+    const rows = Array.from({ length: offset ? 1 : 100 }, (_, index) => ({
+      ...history,
+      historyKey: `/status/sessions/history/${offset + index + 1}`,
+      duration: 60000,
+    }));
+    return {
+      status: 200,
+      data: {
+        MediaContainer: {
+          size: rows.length,
+          offset,
+          totalSize: offset && changed ? 102 : 101,
+          Metadata: rows,
+        },
+      },
+    };
+  });
+  const api = createPlaybackReportsApi(session);
+  const report = await api.statistics(range, new AbortController().signal);
+  expect(summarizePlayback(report.rows)).toMatchObject({
+    plays: 101,
+    seconds: 6060,
+    missingDurations: 0,
+  });
+  changed = true;
+  await expect(
+    api.statistics(range, new AbortController().signal),
+  ).rejects.toBeInstanceOf(PlaybackHistoryChangedError);
+});
+
+it("resolves distinct title runtimes in bounded batches", async () => {
+  transport.mockImplementation(async (path) => {
+    if (path.startsWith("/statistics/media")) return { status: 404, data: {} };
+    if (path.startsWith("/status/sessions/history"))
+      return {
+        status: 200,
+        data: envelope(
+          "Metadata",
+          Array.from({ length: 51 }, (_, index) => ({
+            ...history,
+            historyKey: `/status/sessions/history/${index + 1}`,
+            ratingKey: String(index + 1),
+          })),
+        ),
+      };
+    const ids = path.split("/").at(-1)!.split(",");
+    return {
+      status: 200,
+      data: envelope(
+        "Metadata",
+        ids.map((ratingKey) => ({
+          ratingKey,
+          title: "Film",
+          type: "movie",
+          duration: 60000,
+        })),
+      ),
+    };
+  });
+  const report = await createPlaybackReportsApi(session).statistics(
+    range,
+    new AbortController().signal,
+  );
+  expect(summarizePlayback(report.rows)).toMatchObject({
+    plays: 51,
+    seconds: 3060,
+    missingDurations: 0,
+  });
+  expect(
+    transport.mock.calls
+      .filter(([path]) => path.startsWith("/library/metadata/"))
+      .map(([path]) => path.split("/").at(-1)!.split(",").length),
+  ).toEqual([50, 1]);
+});
+
+it("rejects overlapping history pages instead of double-counting an estimate", async () => {
+  transport.mockImplementation(async (path) => {
+    if (path.startsWith("/statistics/media")) return { status: 404, data: {} };
+    const offset = Number(
+      new URL(path, "http://fixture").searchParams.get(
+        "X-Plex-Container-Start",
+      ),
+    );
+    const rows = Array.from({ length: offset ? 1 : 100 }, (_, index) => ({
+      ...history,
+      historyKey: `/status/sessions/history/${index + 1}`,
+      duration: 60000,
+    }));
+    return {
+      status: 200,
+      data: {
+        MediaContainer: {
+          size: rows.length,
+          offset,
+          totalSize: 101,
+          Metadata: rows,
+        },
+      },
+    };
+  });
+  await expect(
+    createPlaybackReportsApi(session).statistics(
+      range,
+      new AbortController().signal,
+    ),
+  ).rejects.toBeInstanceOf(PlaybackHistoryChangedError);
+});
+
+it.each([
+  { status: 404, expected: { plays: 1, seconds: 0, missingDurations: 1 } },
+  { status: 503, expected: { status: 503 } },
+])(
+  "distinguishes deleted title runtimes from failed metadata reads (HTTP $status)",
+  async ({ status, expected }) => {
+    transport.mockImplementation(async (path) => {
+      if (path.startsWith("/statistics/media"))
+        return { status: 404, data: {} };
+      if (path.startsWith("/status/sessions/history"))
+        return { status: 200, data: envelope("Metadata", [history]) };
+      return { status, data: {} };
+    });
+    const result = await createPlaybackReportsApi(session)
+      .statistics(range, new AbortController().signal)
+      .then(
+        (report) => summarizePlayback(report.rows),
+        (error) => error,
+      );
+    expect(result).toMatchObject(expected);
+  },
+);
+
+it("cancels history estimation without publishing partial totals or reading runtimes", async () => {
+  const controller = new AbortController();
+  transport.mockImplementation(async (path) => {
+    if (path.startsWith("/statistics/media")) return { status: 404, data: {} };
+    controller.abort();
+    return { status: 200, data: envelope("Metadata", [history]) };
+  });
+  await expect(
+    createPlaybackReportsApi(session).statistics(range, controller.signal),
+  ).rejects.toMatchObject({ name: "AbortError" });
+  expect(transport).toHaveBeenCalledTimes(2);
+});
+
+it("rejects runtime responses after the captured profile changes", async () => {
+  transport.mockImplementation(async (path) => {
+    if (path.startsWith("/statistics/media")) return { status: 404, data: {} };
+    if (path.startsWith("/status/sessions/history"))
+      return { status: 200, data: envelope("Metadata", [history]) };
+    vi.mocked(session.assertCurrent).mockImplementation(() => {
+      throw new Error("Changed session");
+    });
+    return {
+      status: 200,
+      data: envelope("Metadata", [
+        { ratingKey: "9", title: "Arrival", type: "movie", duration: 7200000 },
+      ]),
+    };
+  });
+  await expect(
+    createPlaybackReportsApi(session).statistics(
+      range,
+      new AbortController().signal,
+    ),
+  ).rejects.toThrow("Changed session");
 });
 
 it("pages native history by raw positions while searching titles across empty matching pages", async () => {

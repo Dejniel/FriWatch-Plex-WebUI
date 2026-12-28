@@ -9,10 +9,15 @@ import {
 export function PlaybackHoursChart({
   buckets,
   range,
+  estimated = false,
 }: {
   buckets: PlaybackSummary["buckets"];
   range: ReportRange;
+  estimated?: boolean;
 }) {
+  const title = estimated
+    ? "Estimated playback hours over time"
+    : "Playback hours over time";
   const timeline = playbackTimeline(buckets, range);
   const maximum = Math.max(1, ...timeline.map((bucket) => bucket.seconds));
   const ticks = timeline.length
@@ -33,11 +38,11 @@ export function PlaybackHoursChart({
   return (
     <>
       <Typography variant="h6" component="h2">
-        Playback hours over time
+        {title}
       </Typography>
       <Box
         role="list"
-        aria-label="Playback hours over time"
+        aria-label={title}
         sx={{
           display: "grid",
           gridTemplateColumns: `repeat(${timeline.length}, minmax(0, 1fr))`,
