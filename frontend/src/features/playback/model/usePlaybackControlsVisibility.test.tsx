@@ -26,6 +26,7 @@ beforeEach(() => {
 });
 afterEach(async () => {
   await act(async () => root.unmount());
+  expect(vi.getTimerCount()).toBe(0);
   host.remove();
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -51,3 +52,33 @@ it("keeps open popups and paused playback visible", async () => {
   await act(async () => vi.advanceTimersByTime(10000));
   expect(visibility.visible).toBe(true);
 });
+
+it.each(["pointercancel", "blur", "pointermove"])(
+  "releases a held pointer after %s instead of keeping controls visible forever",
+  async (event) => {
+    await act(async () => root.render(<View />));
+    await act(async () => {
+      host.firstElementChild!.dispatchEvent(
+        new PointerEvent("pointerdown", {
+          pointerId: 7,
+          button: 0,
+          bubbles: true,
+        }),
+      );
+      vi.advanceTimersByTime(6000);
+    });
+    expect(visibility.visible).toBe(true);
+    await act(async () =>
+      (event === "pointermove"
+        ? host.firstElementChild!
+        : window
+      ).dispatchEvent(
+        event === "blur"
+          ? new Event(event)
+          : new PointerEvent(event, { pointerId: 7, buttons: 0 }),
+      ),
+    );
+    await act(async () => vi.advanceTimersByTime(5001));
+    expect(visibility.visible).toBe(false);
+  },
+);

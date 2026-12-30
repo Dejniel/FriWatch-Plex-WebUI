@@ -107,6 +107,30 @@ it("does not load Shaka for a direct-play file", async () => {
   );
 });
 
+it("ignores superseded play/pause events while retaining current native playback changes", async () => {
+  props.source = { id: "file", url: "/movie.mp4", type: "file" };
+  props.onPlay = vi.fn();
+  props.onPause = vi.fn();
+  let paused = false;
+  vi.spyOn(HTMLMediaElement.prototype, "paused", "get").mockImplementation(
+    () => paused,
+  );
+  await render();
+  const video = element.querySelector("video")!;
+  await act(async () => video.dispatchEvent(new Event("loadedmetadata")));
+  // The queued pause arrives after playback has already resumed.
+  await act(async () => video.dispatchEvent(new Event("pause")));
+  expect(props.onPause).not.toHaveBeenCalled();
+  paused = true;
+  await act(async () => video.dispatchEvent(new Event("play")));
+  expect(props.onPlay).not.toHaveBeenCalled();
+  await act(async () => video.dispatchEvent(new Event("pause")));
+  expect(props.onPause).toHaveBeenCalledOnce();
+  paused = false;
+  await act(async () => video.dispatchEvent(new Event("play")));
+  expect(props.onPlay).toHaveBeenCalledOnce();
+});
+
 it("loads text tracks after video readiness without restarting the video", async () => {
   props.source = {
     id: "file",

@@ -96,7 +96,12 @@ playback. Check arrow navigation to settings, Enter/A selection, Esc/B between
 settings pages and then closing the popup, and Menu/Shift+F10 or X/Square for settings.
 Space and Menu/Options must pause from menus and sliders without selecting their
 options; subtitle text fields must still accept spaces. Seek with left/right on
-the focused timeline and leave it with up/down. Hold and release Space/Enter across
+the focused timeline and leave it with up/down. Seek continuously beyond five
+seconds with arrows or a pad: focus and controls must remain on the timeline.
+Click/drag the timeline after focusing another button, then immediately seek with
+arrows. Hold a mouse/touch drag still beyond five seconds; controls stay visible
+until release/cancellation, including release outside the player and window blur.
+After input stops, controls must hide normally. Hold and release Space/Enter across
 a popup opening: no second action should occur on keyup or repeat. Controls must
 wake on input and release focus before hiding. Disable keyboard navigation and
 check the original player/photo arrow shortcuts.
@@ -236,6 +241,8 @@ ten-minute file with metadata at the end), MKV with two
 audio tracks and SRT, AC3, styled ASS, VP9 (libvpx), and HEVC Main 10 (libx265).
 Check Original, lower bitrate, track changes while paused, subtitles, seeking,
 resume, trailers, and Watch Together.
+Rapidly pause/resume after seeking: the player must settle on the last requested
+state without a continuing loop of native play/pause events.
 
 Test versions with different durations: switching through Video, Audio or Subtitles
 must retain relative progress and pause, while changes within one file keep exact

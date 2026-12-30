@@ -296,9 +296,13 @@ const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(
           controlsList="nodownload"
           disablePictureInPicture
           onClick={props.onClick}
-          onPlay={() => callbacks.current.onPlay?.()}
-          onPause={() => {
-            if (ready.current) callbacks.current.onPause?.();
+          onPlay={(event) => {
+            // Media events are queued; a later pause/resume may supersede them.
+            if (!event.currentTarget.paused) callbacks.current.onPlay?.();
+          }}
+          onPause={(event) => {
+            if (ready.current && event.currentTarget.paused)
+              callbacks.current.onPause?.();
           }}
           onPlaying={() => {
             callbacks.current.onBuffering?.(false);

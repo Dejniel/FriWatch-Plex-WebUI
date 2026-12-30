@@ -336,6 +336,7 @@ export default function PlaybackControlsOverlay({
                 }
                 seekTo={commands.seekTo}
                 seekBy={commands.seekBy}
+                onInteraction={controls.show}
               />
               <PlaybackTime value={duration - progress} />
             </Box>

@@ -173,9 +173,13 @@ when focus moves. Tab continues to expose
 secondary card actions, also reachable through the controller's item-action command.
 Video controls share one activity timeout, reveal controls on Enter/A and
 retain focus on the surface before hiding. The timeline delegates seeking to the
-same playback commands used by keyboard shortcuts. Playback settings own Back
-between their pages; their outer overlay owns closing. Space opens the focused
-card's actions, while ordinary buttons retain native Space activation. In video,
+same playback commands used by keyboard shortcuts and reports activity for both
+native keys and navigation commands. Pointer input focuses the timeline before
+the seek widget cancels native mouse focus; controls stay visible until held
+pointers are released or cancelled, then resume the shared inactivity timeout.
+Playback settings own Back between their pages; their outer overlay owns closing.
+Space opens the focused card's actions, while ordinary buttons retain native Space
+activation. In video,
 Space and Menu/Options invoke the active playback command even from menus/sliders;
 text entry keeps spaces. Handled action keyup and repeats cannot activate a newly
 focused control after opening a menu.
@@ -454,6 +458,8 @@ See the [stage 3 results](browse-sync-stage3.md), [follow-up](browse-cache-follo
 
 `shared/ui/VideoPlayer` owns one native `<video>` element and its lifecycle;
 direct files use the browser and HLS/DASH use the lazily loaded npm Shaka Player.
+Queued play/pause events update application state only when they still agree
+with the native element's current state, avoiding feedback after rapid toggles.
 `entities/media/model/mediaPlayback` describes segmented playback capabilities,
 track and quality constraints, and interprets Plex's playback decision.
 Plex media always negotiates HLS/DASH through `/decision`; preparation and start

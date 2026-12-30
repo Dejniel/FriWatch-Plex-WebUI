@@ -14,6 +14,7 @@ export function PlaybackSeekBar({
   previewPart,
   seekTo,
   seekBy,
+  onInteraction,
   ref,
 }: {
   duration: number;
@@ -22,15 +23,21 @@ export function PlaybackSeekBar({
   previewPart?: string | number;
   seekTo: (seconds: number) => void;
   seekBy: (seconds: number) => void;
+  onInteraction: () => void;
   ref?: Ref<HTMLDivElement>;
 }) {
   const root = useRef<HTMLDivElement>(null);
   const move = (command: NavigationCommand | null) => {
     if (command !== "left" && command !== "right") return false;
+    onInteraction();
     seekBy(command === "left" ? -10 : 10);
     return true;
   };
-  useNavigationScope(root, (command) => move(command) || command === "accept");
+  useNavigationScope(root, (command) => {
+    if (command !== "accept") return move(command);
+    onInteraction();
+    return true;
+  });
   return (
     <Box
       ref={useForkRef(root, ref)}
@@ -40,6 +47,10 @@ export function PlaybackSeekBar({
       aria-valuemin={0}
       aria-valuemax={Math.floor(duration)}
       aria-valuenow={Math.floor(progress)}
+      onPointerDown={(event) => {
+        if (event.button === 0)
+          event.currentTarget.focus({ preventScroll: true });
+      }}
       onKeyDown={(event) => {
         if (move(focusDirection(event.nativeEvent))) event.preventDefault();
       }}
@@ -49,7 +60,10 @@ export function PlaybackSeekBar({
         max={duration * 1000}
         currentTime={progress * 1000}
         bufferTime={buffered * 1000}
-        onChange={(value) => seekTo(value / 1000)}
+        onChange={(value) => {
+          onInteraction();
+          seekTo(value / 1000);
+        }}
         getPreviewScreenUrl={(value) =>
           previewPart
             ? getTranscodeImageURL(

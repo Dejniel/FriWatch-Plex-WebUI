@@ -10,12 +10,13 @@ export function usePlaybackControlsVisibility(options: {
   latest.current = options;
   const [shown, setShown] = useState(true);
   const timeout = useRef<number | undefined>(undefined);
+  const pointers = useRef(new Set<number>());
   const show = useCallback(() => {
     window.clearTimeout(timeout.current);
     setShown(true);
     timeout.current = window.setTimeout(() => {
       const current = latest.current;
-      if (current.popupOpen) return;
+      if (current.popupOpen || pointers.current.size) return;
       const surface = current.getSurface();
       if (
         current.playing &&
@@ -29,16 +30,44 @@ export function usePlaybackControlsVisibility(options: {
   const visible = shown || !options.playing || options.popupOpen;
   useEffect(() => {
     const surface = latest.current.getSurface();
+    const pointerIds = pointers.current;
+    const lifetime = new AbortController();
     const focus = (event: FocusEvent) => {
       if (event.target !== surface) show();
     };
-    surface?.addEventListener("pointermove", show);
-    surface?.addEventListener("focusin", focus);
+    const press = (event: PointerEvent) => {
+      if (event.button !== 0) return;
+      pointerIds.add(event.pointerId);
+      show();
+    };
+    const release = (event: PointerEvent) => {
+      if (pointerIds.delete(event.pointerId)) show();
+    };
+    const move = (event: PointerEvent) => {
+      // Re-entering after a release outside the browser can miss pointerup.
+      if (event.buttons === 0) pointerIds.delete(event.pointerId);
+      show();
+    };
+    const cancel = () => {
+      if (!pointerIds.size) return;
+      pointerIds.clear();
+      show();
+    };
+    const { signal } = lifetime;
+    surface?.addEventListener("pointermove", move, { signal });
+    surface?.addEventListener("focusin", focus, { signal });
+    surface?.addEventListener("pointerdown", press, { signal, capture: true });
+    window.addEventListener("pointerup", release, { signal, capture: true });
+    window.addEventListener("pointercancel", release, {
+      signal,
+      capture: true,
+    });
+    window.addEventListener("blur", cancel, { signal });
     show();
     return () => {
       window.clearTimeout(timeout.current);
-      surface?.removeEventListener("pointermove", show);
-      surface?.removeEventListener("focusin", focus);
+      lifetime.abort();
+      pointerIds.clear();
     };
   }, [show]);
   useEffect(() => {
